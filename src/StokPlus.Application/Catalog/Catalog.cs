@@ -160,7 +160,8 @@ public class CreateProductHandler : IRequestHandler<CreateProductCommand, Produc
         };
         _db.Products.Add(p);
         await _db.SaveChangesAsync(ct);
-        return Map(p, null);
+        var category = await _db.Categories.AsNoTracking().Where(c => c.Id == p.CategoryId).Select(c => c.Name).FirstOrDefaultAsync(ct);
+        return Map(p, category);
     }
 
     internal static ProductDto Map(Product p, string? category) =>
