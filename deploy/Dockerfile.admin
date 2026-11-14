@@ -1,0 +1,13 @@
+# StokPlus Admin (React SPA) — multi-stage build (nginx static hosting)
+# Build context: repository root
+#   docker build -f deploy/Dockerfile.admin -t stokplus/admin .
+FROM node:20 AS build
+WORKDIR /app
+COPY web/stokplus-admin/package.json web/stokplus-admin/package-lock.json ./
+RUN npm ci
+COPY web/stokplus-admin/ .
+RUN npm run build
+
+FROM nginx:alpine AS runtime
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80

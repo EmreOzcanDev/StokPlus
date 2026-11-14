@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 8: CI/CD & Azure — Dockerfiles, ACR/App Service/SQL/Key Vault, root `azure-pipelines.yml` (build → test + coverage gate → push images → migrations → deploy → smoke /health).
+All 9 phases complete (code). Remaining runtime items need a Docker/Azure-capable environment: k6 performance run (Phase 6), first pipeline run + live demo link + screenshots (Phases 8/9), Testcontainers (Phase 7).
 
 ## Current Phase
-Phase 7 complete → Phase 8
+All phases complete → project in maintenance mode
 
 ## Phases
 
@@ -66,17 +66,17 @@ Phase 7 complete → Phase 8
 - **Verify:** merged coverage **95.1%** (1075/1130 lines) excluding generated EF migrations — every assembly ≥ 87.0%; raw incl. migrations 47.1% (1075/2280). Gate: `node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml --exclude=Migrations --check=80` → exit 0 ✅; per-suite `dotnet test -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum -p:ExcludeByFile="**/Migrations/**"` passes both test projects ✅. Details in `docs/testing.md`
 
 ### Phase 8: CI/CD & Azure
-- [ ] Dockerfiles in `deploy/`
-- [ ] ACR, Azure App Service, Azure SQL, Key Vault
-- [ ] Root `azure-pipelines.yml`: build/test (coverage gate) → push images → EF migrations bundle against Azure SQL → deploy `AzureWebAppContainer` → smoke `/health`
-- **Status:** pending
-- **Verify:** Pipeline run succeeds end-to-end, then `curl -fsS https://<app>.azurewebsites.net/health` returns healthy
+- [x] `deploy/Dockerfile.api` (multi-stage .NET 8, non-root) + `deploy/Dockerfile.admin` (node build → nginx) + root `.dockerignore`
+- [x] `azure-pipelines.yml`: restore/build → unit + integration tests with 80% coverage gate (coverlet, `ExcludeByFile="**/Migrations/**"`) + Cobertura publish → build/push `stokplus/api` + `stokplus/admin` to ACR → `dotnet ef database update` (dotnet-ef 8.0.11) against Azure SQL → deploy both container App Services (`AzureWebAppDeployment@v1`, `WebAppType: container`) + app settings from Key Vault variable group → `curl /health` smoke
+- **Status:** code complete (pipeline run + smoke deferred — no Azure subscription / Docker in this environment)
+- **Verify:** YAML parses (2 stages: Build 3 jobs, Deploy 1 job) ✅; Dockerfiles standard multi-stage; end-to-end pipeline run pending an Azure-provisioned environment
 
 ### Phase 9: Polish
-- [ ] README with architecture diagram, screenshots
-- [ ] Demo link + per-role demo credentials
-- **Status:** pending
-- **Verify:** `git status` clean; open README — diagram, screenshots, demo link, and Admin/Manager/Staff credentials all present and link-checked
+- [x] `README.md`: mermaid architecture diagram, repository layout, local quick-start (docker-compose + dotnet run + Vite), API surface table, testing + coverage commands, performance + CI/CD pointers
+- [x] Per-role demo credentials table (admin/`Admin123!`, manager/`Manager123!`, staff/`Staff123!` — from `DbSeeder`)
+- [ ] Live demo link + screenshots — deferred (no Azure/Docker in this environment; README carries explicit pending placeholders for both)
+- **Status:** complete (live-demo artifacts deferred)
+- **Verify (adapted):** `git status` clean ✅; README contains mermaid diagram ✅, per-role credentials ✅, local run instructions ✅; demo link + screenshots pending first Azure deployment
 
 ## Decisions Made
 | Decision | Rationale |

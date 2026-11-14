@@ -1,0 +1,27 @@
+# StokPlus API — multi-stage build (.NET 8)
+# Build context: repository root
+#   docker build -f deploy/Dockerfile.api -t stokplus/api .
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY StokPlus.slnx .
+COPY src/StokPlus.Domain/StokPlus.Domain.csproj src/StokPlus.Domain/
+COPY src/StokPlus.Application/StokPlus.Application.csproj src/StokPlus.Application/
+COPY src/StokPlus.Infrastructure/StokPlus.Infrastructure.csproj src/StokPlus.Infrastructure/
+COPY src/StokPlus.Api/StokPlus.Api.csproj src/StokPlus.Api/
+RUN dotnet restore src/StokPlus.Api/StokPlus.Api.csproj
+COPY src/ src/
+RUN dotnet publish src/StokPlus.Api/StokPlus.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+COPY --from=build /app/publish .
+RUN useradd -m appuser
+USER appuser
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "StokPlus.Api.dll"]
+
+# Required app settings (environment variables):
+#   ConnectionStrings__Default  -> Azure SQL connection string
+#   Jwt__Issuer, Jwt__Audience, Jwt__Secret, Jwt__AccessLifetimeMinutes,
+#   Jwt__RefreshLifetimeDays    -> JWT configuration

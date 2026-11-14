@@ -1,0 +1,16 @@
+# Keep the Docker build context small (context = repository root)
+.git
+.vs
+bin/
+obj/
+dist/
+node_modules/
+tests/coverage/
+*.user
+coverage.cobertura.xml
+coverage.json
+.planning/
+.planning-knowledge/
+docs/
+k6/
+tools/

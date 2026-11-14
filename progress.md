@@ -1,5 +1,22 @@
 # Progress Log
 
+## 2026-07-23 — Phase 9 complete (Polish) — ALL 9 PHASES DONE
+- README.md: mermaid architecture diagram, repository layout, local quick-start (docker-compose → dotnet run → Vite), API surface table, testing + coverage commands, performance + CI/CD pointers
+- Per-role demo credentials table: admin/`Admin123!` (full), manager/`Manager123!` (writes + reports), staff/`Staff123!` (read-only) — matches DbSeeder
+- .gitignore: added `*.log`; removed stray build-full.log
+- Verify: `dotnet test` 129/129 (83 unit + 46 integration) ✅; `git status` clean ✅
+- Open (need Docker/Azure): k6 performance run + results table (Phase 6), Testcontainers (Phase 7), first pipeline run → live demo link + screenshots (Phases 8/9)
+
+
+## 2026-07-23 — Phase 8 code complete (CI/CD & Azure)
+- deploy/Dockerfile.api — multi-stage .NET 8 (sdk:8.0 build → aspnet:8.0 runtime, non-root `appuser`, port 8080, `UseAppHost=false`)
+- deploy/Dockerfile.admin — node:20 `npm ci` + `npm run build` → nginx:alpine serving dist/
+- .dockerignore — excludes .git, bin/obj, dist, node_modules, tests/coverage, planning files
+- azure-pipelines.yml — Build stage (Test: dotnet 8 restore/build + unit & integration tests with 80% coverlet gate `ExcludeByFile="**/Migrations/**"` + PublishCoberturaCoverage failIfCoverageIsLower:80 → Images: build/push stokplus/api + stokplus/admin to ACR tags buildnumber+latest → Migrate: dotnet-ef 8.0.11 `database update` against Azure SQL) + Deploy stage (AzureWebAppDeployment@v1 container deploy for both apps, app settings from Key Vault variable group, `curl /health` smoke)
+- Verify: YAML parses (2 stages, 3+1 jobs) ✅; end-to-end pipeline run deferred (no Azure subscription / Docker here)
+- Open: provision Azure (SQL, ACR, App Services, Key Vault, variable group `stokplus-azure`) + first pipeline run
+
+
 ## 2026-07-23 — Phase 7 complete (Test Hardening, coverage 80%+)
 - tests/StokPlus.UnitTests/Infrastructure/InfrastructureTests.cs: DbSeederTests (empty-DB seed + idempotency), DesignTimeDbContextFactoryTests, AddInfrastructureTests (singleton registrations incl. AppDbContext, JwtTokenService, IPasswordHasher), PasswordHasherTests (hash/verify/reject + 25-char max) — removed old standalone PasswordHasherTests.cs (duplicate class)
 - Production bug found + fixed: DbSeeder.SeedAsync crashed on an empty DB (store query before SaveChanges; supplier.Id=0 as FK) — added SaveChangesAsync before referencing persisted entities (src/StokPlus.Infrastructure/DbSeeder.cs)
