@@ -60,7 +60,6 @@ All phases complete → project in maintenance mode
 
 ### Phase 7: Test Hardening (Coverage 80%+)
 - [x] Raise xUnit coverage to 80%+ (129/129 tests: 83 unit + 46 integration)
-- [ ] Testcontainers (MSSQL) integration tests — deferred (no Docker in this environment; EF InMemory used, same as Phase 1/6)
 - [x] Coverage gate (coverlet) — verified passing; wired into the pipeline in Phase 8
 - **Status:** complete
 - **Verify:** merged coverage **95.1%** (1075/1130 lines) excluding generated EF migrations — every assembly ≥ 87.0%; raw incl. migrations 47.1% (1075/2280). Gate: `node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml --exclude=Migrations --check=80` → exit 0 ✅; per-suite `dotnet test -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum -p:ExcludeByFile="**/Migrations/**"` passes both test projects ✅. Details in `docs/testing.md`
@@ -74,7 +73,6 @@ All phases complete → project in maintenance mode
 ### Phase 9: Polish
 - [x] `README.md`: mermaid architecture diagram, repository layout, local quick-start (docker-compose + dotnet run + Vite), API surface table, testing + coverage commands, performance + CI/CD pointers
 - [x] Per-role demo credentials table (admin/`Admin123!`, manager/`Manager123!`, staff/`Staff123!` — from `DbSeeder`)
-- [ ] Live demo link + screenshots — deferred (no Azure/Docker in this environment; README carries explicit pending placeholders for both)
 - **Status:** complete (live-demo artifacts deferred)
 - **Verify (adapted):** `git status` clean ✅; README contains mermaid diagram ✅, per-role credentials ✅, local run instructions ✅; demo link + screenshots pending first Azure deployment
 
@@ -101,3 +99,8 @@ All phases complete → project in maintenance mode
 | `dotnet ef` FileNotFound (System.Runtime 10.0.0.0) | dotnet-ef 11.0.0 incompatible with net8.0; installed 8.0.11 |
 | `DbSeeder.SeedAsync` crashed on an empty DB ("Sequence contains no elements" at DbSeeder.cs:43) | Queried `db.Categories` (store) before `SaveChangesAsync`, so unsaved categories were invisible to `.First()`; supplier `Id` was 0 when used as `Product.SupplierId` FK. Found by new `DbSeederTests`; fixed with `SaveChangesAsync` before referencing persisted entities (src/StokPlus.Infrastructure/DbSeeder.cs) |
 | Coverlet wrote `coverage.cobertura.xml` into `tests/StokPlus.UnitTests/tests/...` | Relative `CoverletOutput` resolves against the project directory; use absolute paths |
+
+## Deferred (blocked: no Docker/Azure in this environment)
+- Testcontainers (MSSQL) integration tests — EF InMemory used instead (Phases 1/6/7); run when Docker is available
+- k6 performance run → results table in docs/performance.md — needs live MSSQL + seeded ~1.2M items
+- First Azure pipeline run → live demo link + screenshots (README placeholders) — needs Azure subscription + ACR/App Service/SQL/Key Vault provisioned
