@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 7: Test Hardening — xUnit coverage to 80%+ (cognitive domain), fix coverage gaps.
+Start Phase 8: CI/CD & Azure — Dockerfiles, ACR/App Service/SQL/Key Vault, root `azure-pipelines.yml` (build → test + coverage gate → push images → migrations → deploy → smoke /health).
 
 ## Current Phase
-Phase 6 (code complete; k6 measurement deferred — no Docker/SQL Server here) → Phase 7
+Phase 7 complete → Phase 8
 
 ## Phases
 
@@ -59,11 +59,11 @@ Phase 6 (code complete; k6 measurement deferred — no Docker/SQL Server here) �
 - **Verify:** `dotnet build` clean ✅; `dotnet test` 59/59 ✅; k6 run + results table pending a Docker-capable machine
 
 ### Phase 7: Test Hardening (Coverage 80%+)
-- [ ] Raise xUnit coverage to 80%+
-- [ ] Testcontainers (MSSQL) integration tests
-- [ ] Coverage gate in CI (coverlet)
-- **Status:** pending
-- **Verify:** `dotnet test /p:CollectCoverage=true /p:Threshold=80` — coverlet reports ≥80% and the gate passes
+- [x] Raise xUnit coverage to 80%+ (129/129 tests: 83 unit + 46 integration)
+- [ ] Testcontainers (MSSQL) integration tests — deferred (no Docker in this environment; EF InMemory used, same as Phase 1/6)
+- [x] Coverage gate (coverlet) — verified passing; wired into the pipeline in Phase 8
+- **Status:** complete
+- **Verify:** merged coverage **95.1%** (1075/1130 lines) excluding generated EF migrations — every assembly ≥ 87.0%; raw incl. migrations 47.1% (1075/2280). Gate: `node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml --exclude=Migrations --check=80` → exit 0 ✅; per-suite `dotnet test -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum -p:ExcludeByFile="**/Migrations/**"` passes both test projects ✅. Details in `docs/testing.md`
 
 ### Phase 8: CI/CD & Azure
 - [ ] Dockerfiles in `deploy/`
@@ -91,6 +91,7 @@ Phase 6 (code complete; k6 measurement deferred — no Docker/SQL Server here) �
 | Integration tests use EF InMemory via `TestDbContext : StokDbContext` | Docker unavailable; last-registration-wins override of `AppDbContext` |
 | `CreateProductHandler` resolves category name on create | DTO contract includes `CategoryName`; was returning null |
 | Stock tests use unique `runId` suffixes per test | One InMemory DB per test class; fixed names collided across tests |
+| 80% coverage target measured excluding `src/StokPlus.Infrastructure/Migrations/**` | 1,150 lines of generated EF code (migration + Designer + ModelSnapshot) would dominate the metric; standard practice. Raw number (47.1%) documented alongside scoped (95.1%) in `docs/testing.md` |
 
 ## Errors Encountered
 | Error | Resolution |
@@ -98,3 +99,5 @@ Phase 6 (code complete; k6 measurement deferred — no Docker/SQL Server here) �
 | CS0029 ×6: `Task<IReadOnlyList<DTO>>` → `Task<ActionResult<IReadOnlyList<DTO>>>` | Wrapped the 6 list-endpoint returns in `Ok(...)` (interface `T` → no implicit conversion) |
 | CS0029 Program.cs(77,35): string → int | Exception-handler tuple now `(int code, string title, string detail)` with literal status codes (`StatusCodes.*` are string constants) |
 | `dotnet ef` FileNotFound (System.Runtime 10.0.0.0) | dotnet-ef 11.0.0 incompatible with net8.0; installed 8.0.11 |
+| `DbSeeder.SeedAsync` crashed on an empty DB ("Sequence contains no elements" at DbSeeder.cs:43) | Queried `db.Categories` (store) before `SaveChangesAsync`, so unsaved categories were invisible to `.First()`; supplier `Id` was 0 when used as `Product.SupplierId` FK. Found by new `DbSeederTests`; fixed with `SaveChangesAsync` before referencing persisted entities (src/StokPlus.Infrastructure/DbSeeder.cs) |
+| Coverlet wrote `coverage.cobertura.xml` into `tests/StokPlus.UnitTests/tests/...` | Relative `CoverletOutput` resolves against the project directory; use absolute paths |

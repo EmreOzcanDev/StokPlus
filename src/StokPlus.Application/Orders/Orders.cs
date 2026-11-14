@@ -143,8 +143,12 @@ public class CancelOrderHandler : IRequestHandler<CancelOrderCommand, OrderDto>
             ?? throw new KeyNotFoundException($"Order {request.OrderId} not found.");
         var customer = await _db.Customers.AsNoTracking().FirstAsync(c => c.Id == order.CustomerId, ct);
 
+        var wasPending = order.Status == OrderStatus.Pending;
         order.Cancel();
-        if (order.Status == OrderStatus.Cancelled)
+        // A Pending order was never reserved (stock is decremented on
+        // Reserve/Ship), so cancelling one must NOT credit stock back —
+        // doing so would double-count.
+        if (!wasPending && order.Status == OrderStatus.Cancelled)
         {
             // Release reserved stock back.
             foreach (var item in order.Items)

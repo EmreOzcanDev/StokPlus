@@ -39,6 +39,7 @@ public static class DbSeeder
             var c1 = new Category { Name = "Electronics", Description = "Consumer electronics" };
             var c2 = new Category { Name = "Office", Description = "Office supplies" };
             db.Categories.AddRange(c1, c2);
+            await db.SaveChangesAsync(ct);
         }
         var cat = (await db.Categories.OrderBy(c => c.Id).ToListAsync(ct)).First();
 
@@ -50,7 +51,10 @@ public static class DbSeeder
 
         var supplier = await db.Suppliers.FirstOrDefaultAsync(ct);
         if (supplier is null)
+        {
             supplier = db.Suppliers.Add(new Supplier { Name = "Acme Supplies", ContactEmail = "sales@acme.example" }).Entity;
+            await db.SaveChangesAsync(ct);
+        }
 
         if (!await db.Products.AnyAsync(ct))
         {

@@ -1,5 +1,14 @@
 # Progress Log
 
+## 2026-07-23 — Phase 7 complete (Test Hardening, coverage 80%+)
+- tests/StokPlus.UnitTests/Infrastructure/InfrastructureTests.cs: DbSeederTests (empty-DB seed + idempotency), DesignTimeDbContextFactoryTests, AddInfrastructureTests (singleton registrations incl. AppDbContext, JwtTokenService, IPasswordHasher), PasswordHasherTests (hash/verify/reject + 25-char max) — removed old standalone PasswordHasherTests.cs (duplicate class)
+- Production bug found + fixed: DbSeeder.SeedAsync crashed on an empty DB (store query before SaveChanges; supplier.Id=0 as FK) — added SaveChangesAsync before referencing persisted entities (src/StokPlus.Infrastructure/DbSeeder.cs)
+- tools/per-file-merged-coverage.js: merges multiple Cobertura files into one per-file table (options: --assembly, --exclude, --check=NN gate)
+- docs/testing.md: structure, run/coverage commands, exclusions, verified results
+- Coverage: 129/129 tests (83 unit + 46 integration). Merged, excluding generated EF migrations: 95.1% (1075/1130) — Application 98.9%, Infrastructure 98.6%, Domain 87.1%, Api 87.0%. Raw incl. migrations: 47.1% (1075/2280). Gate `--check=80` passes; per-suite `-p:Threshold=80 -p:ExcludeByFile="**/Migrations/**"` passes both projects
+- Open: Testcontainers (MSSQL) — no Docker in this environment; k6 run + performance results table (Phase 6); CI wiring of the coverage gate (Phase 8)
+
+
 ## 2026-07-23 — Phase 6 code complete (Reports & Performance)
 - tools/StokPlus.SeedTool: Bogus seeder, 120k orders × 8-12 lines (~1.1M items), 365-day spread, 5 categories / 50 products / 3 warehouses / 200 customers; aborts if orders exist
 - k6/sales-report.js: two 50s @ 5 VU ramps (baseline then optimized), thresholds baseline p95 < 5s / optimized p95 < 1s

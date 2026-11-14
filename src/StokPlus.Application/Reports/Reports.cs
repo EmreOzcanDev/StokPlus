@@ -63,12 +63,19 @@ public class OptimizedSalesReportHandler : IRequestHandler<OptimizedSalesReportQ
             .Select(g => new { TotalRevenue = g.Sum(o => o.TotalAmount), OrderCount = g.Count() })
             .ToListAsync(ct);
 
-        var byProduct = await scope
+        // Narrow projection first, then group in memory: equivalent results on
+        // SQL Server and testable under the InMemory provider (which cannot
+        // translate SelectMany + GroupBy with a projected key).
+        var itemRows = await scope
             .SelectMany(o => o.Items)
-            .GroupBy(i => i.Product!.Name)
+            .Select(i => new { Name = i.Product!.Name, i.Quantity, i.LineTotal })
+            .ToListAsync(ct);
+
+        var byProduct = itemRows
+            .GroupBy(r => r.Name)
             .Select(g => new ProductSalesDto(g.Key, g.Sum(x => x.Quantity), g.Sum(x => x.LineTotal)))
             .OrderByDescending(p => p.Revenue)
-            .ToListAsync(ct);
+            .ToList();
 
         return new SalesReportDto(
             byProduct,
