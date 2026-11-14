@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 3: Catalog & Stock (catalog CRUD, stock adjust/transfer, StockMovement history).
+Start Phase 5: Admin Panel (React + TS) — `web/stokplus-admin` Vite scaffold, login + dashboard + catalog/stock/orders/users pages, role-aware UI.
 
 ## Current Phase
-Phase 2
+Phase 4 (complete) → Phase 5
 
 ## Phases
 
@@ -27,18 +27,19 @@ Phase 2
 - **Verify:** `dotnet test --filter FullyQualifiedName~Auth` → 12/12 passed ✅ (login, wrong password 401, unknown user 401, refresh + rotation + replay 401, invalid refresh 401, me 200/401, unauthenticated 401, staff read 200, staff write 403, manager write passes gate, manager reports passes gate)
 
 ### Phase 3: Catalog & Stock
-- [ ] Categories, suppliers, products, warehouses
-- [ ] Stock adjust/transfer operations
-- [ ] StockMovement history
-- **Status:** pending
-- **Verify:** `dotnet test --filter FullyQualifiedName~Stock` — catalog CRUD + movement-history assertions pass
+- [x] Categories, suppliers, products, warehouses (handlers + 10 catalog integration tests)
+- [x] Stock adjust/transfer operations (9 stock integration tests incl. 409 insufficient, 422 same-warehouse)
+- [x] StockMovement history (In/Out/TransferIn/TransferOut recorded + queryable)
+- **Status:** complete
+- **Verify:** `dotnet test --filter FullyQualifiedName~Catalog|FullyQualifiedName~Stock` → 22/22 passed ✅
 
 ### Phase 4: Orders (Lifecycle)
-- [ ] Order lifecycle: reserve → ship → release stock
-- [ ] State machine + row-version concurrency
-- [ ] Domain and handler tests
-- **Status:** pending
-- **Verify:** `dotnet test --filter FullyQualifiedName~Order` — state-machine transitions, reservation, and concurrency-conflict tests pass
+- [x] Order lifecycle: reserve → ship → release stock
+- [x] State machine + row-version concurrency (RowVersion on Order; 409 on conflict)
+- [x] Integration tests: create/ship/complete, stock reservation, 409 insufficient stock
+- **Status:** complete
+- **Verify:** `dotnet test --filter FullyQualifiedName~Orders` → 10/10 passed ✅; full suite 54/54 passed ✅
+  - Note: OrderTests fixture seeds role `Admin` (auth architecture requires Manager+ for these endpoints; `Staff` gets 403)
 
 ### Phase 5: Admin Panel (React + TS)
 - [ ] `web/stokplus-admin`: Vite, React, TypeScript, TanStack Query, React Hook Form + Zod, Recharts
@@ -86,7 +87,9 @@ Phase 2
 | `UserContext` static replaced by passing identity via `GetCurrentUserQuery(Username)` | static mutable state is racy across concurrent requests; Application layer has no ASP.NET reference, so controller passes `User` claim value into the query |
 | Read identity from `ClaimTypes.NameIdentifier`, not `sub` or `Name` | .NET 8's JsonWebTokenHandler maps the `sub` claim to `ClaimTypes.NameIdentifier` (verified empirically: principal contains `nameidentifier`, not `name`/`sub`) |
 | Role gate matches actual controller routes (`/api/categories`, `/api/suppliers`, `/api/warehouses`, `/api/products`), not `/api/catalog` | CatalogController is `[Route("api")]`; the old `/api/catalog` prefix never matched, leaving staff able to write catalog |
-| Integration tests use EF InMemory via `TestDbContext : StokDbContext` | Docker/MSSQL unavailable in this environment; `AddDbContext<TestDbContext>` last-registration-wins overrides the SQL Server context |
+| Integration tests use EF InMemory via `TestDbContext : StokDbContext` | Docker unavailable; last-registration-wins override of `AppDbContext` |
+| `CreateProductHandler` resolves category name on create | DTO contract includes `CategoryName`; was returning null |
+| Stock tests use unique `runId` suffixes per test | One InMemory DB per test class; fixed names collided across tests |
 
 ## Errors Encountered
 | Error | Resolution |

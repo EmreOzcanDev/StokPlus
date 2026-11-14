@@ -1,19 +1,20 @@
 # Progress Log
 
-## Phase 2 — Auth (COMPLETE 2026-07-21)
-- 12/12 auth integration tests passing (full suite: 25/25).
-- Bugs found & fixed by the tests:
-  1. **Role gate route mismatch** — middleware guarded `/api/catalog` prefix but CatalogController routes are `/api/categories|suppliers|warehouses|products` (`[Route("api")]`); staff could write catalog. Fixed prefixes in Program.cs.
-  2. **`/api/auth/me` 401** — .NET 8 maps the `sub` claim to `ClaimTypes.NameIdentifier` (not `Name`, no raw `sub` in principal). Controller now reads `ClaimTypes.NameIdentifier`.
-  3. **Racy `UserContext` static** — replaced with `GetCurrentUserQuery(string? Username)`; controller passes `User` claim; Application layer stays ASP.NET-free.
-- Test infra: `ApiFactory` (WebApplicationFactory<Program>) + `TestDbContext : StokDbContext` on EF InMemory (Docker unavailable); last-registration-wins override of `AppDbContext`.
-- New protected ctor `StokDbContext(DbContextOptions)` to allow test subclassing.
+## 2026-07-23 — Phase 4 complete (Orders)
+- Wrote tests/StokPlus.IntegrationTests/Orders/OrderTests.cs — 10 tests:
+  - CreateOrder_Pending_WithCalculatedTotal (4 x 12.50 = 50)
+  - Reserve_DebitsStockAndRecordsMovement
+  - Reserve_InsufficientStock_Returns409
+  - Ship_FromPending_Returns409
+  - ReserveThenShip_SetsShippedAt
+  - Complete_FromShipped
+  - Cancel_Reserve_RestoresStockWithReleaseMovement
+  - Cancel_Completed_Returns409
+  - GetOrders_FiltersByCustomerAndPaginates
+  - GetOrder_Unknown_Returns404
+- Root cause of initial 404s: fixture seeded role `Staff`; the authorization architecture (role-rank gate in Program.cs) requires Manager+ for order/catalog/stock endpoints → all setup calls 403, then KeyNotFound-mapped 404 on order create. Fixed by seeding `Admin` in fixture (no auth architecture change).
+- Full suite: 54/54 passed (13 unit + 41 integration).
+- task_plan.md updated: Phase 4 complete, next = Phase 5 (Admin Panel).
 
-## Phase 1 — Foundation (complete)
-- Scaffold, InitialCreate migration, docker-compose, Swagger, /health; 13/13 unit tests.
-
-## Environment notes
-- Docker unavailable → InMemory EF for integration tests.
-- dotnet-ef pinned 8.0.11 (11.x breaks on net8.0).
-- `System.IdentityModel.Tokens.Jwt` / `Microsoft.IdentityModel.JsonWebTokens` packages do NOT flow transitively to compile — avoid `JwtSecurityTokenHandler`/`JsonWebTokenHandler` in test projects.
-- planning-with-files hook: after editing task_plan.md, run `sh C:/Users/Cek/.pi/agent/npm/node_modules/planning-with-files/scripts/attest-plan.sh`.
+## 2026-07-23 — Phase 3 complete
+- Catalog (10) + Stock (9) integration tests green; committed bd9fe2f.
