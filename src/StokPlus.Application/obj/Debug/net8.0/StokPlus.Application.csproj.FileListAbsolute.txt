@@ -1,0 +1,15 @@
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.csproj.AssemblyReference.cache
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.AssemblyInfoInputs.cache
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.AssemblyInfo.cs
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.csproj.CoreCompileInputs.cache
+C:\ai-stack\projects\src\StokPlus.Application\bin\Debug\net8.0\StokPlus.Application.deps.json
+C:\ai-stack\projects\src\StokPlus.Application\bin\Debug\net8.0\StokPlus.Application.dll
+C:\ai-stack\projects\src\StokPlus.Application\bin\Debug\net8.0\StokPlus.Application.pdb
+C:\ai-stack\projects\src\StokPlus.Application\bin\Debug\net8.0\StokPlus.Domain.dll
+C:\ai-stack\projects\src\StokPlus.Application\bin\Debug\net8.0\StokPlus.Domain.pdb
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.6F2004B9.Up2Date
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.dll
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\refint\StokPlus.Application.dll
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\StokPlus.Application.pdb
+C:\ai-stack\projects\src\StokPlus.Application\obj\Debug\net8.0\ref\StokPlus.Application.dll

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StokPlus.Api/StokPlus.Api.csproj" />
+    <Project Path="src/StokPlus.Application/StokPlus.Application.csproj" />
+    <Project Path="src/StokPlus.Domain/StokPlus.Domain.csproj" />
+    <Project Path="src/StokPlus.Infrastructure/StokPlus.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StokPlus.IntegrationTests/StokPlus.IntegrationTests.csproj" />
+    <Project Path="tests/StokPlus.UnitTests/StokPlus.UnitTests.csproj" />
+  </Folder>
+</Solution>

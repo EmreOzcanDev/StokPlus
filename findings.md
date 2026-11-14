@@ -29,3 +29,25 @@
 
 ## Resources
 - SPEC.md (project root)
+
+## CS0029 Investigation (resolved 2026-07-09)
+
+### Root cause 1 — Controller list endpoints
+- ASP.NET Core 8's `ActionResult<T>` implicit conversion from `T` **does apply** to class types
+  (verified in the real project: all `ActionResult<DTO>` methods compiled).
+- The conversion is **NOT applicable when `T` is an interface type** (`IReadOnlyList<DTO>`).
+- Exactly the 6 methods declaring `ActionResult<IReadOnlyList<DTO>>` failed (Catalog 17/26/35, Stock 16/20/28).
+- No custom `operator` declarations exist in src/ (grep-verified).
+- **Rejected hypothesis:** "stripped ref pack" — both StokPlus.Api and the isolated net8.0 test
+  resolve the identical `microsoft.aspnetcore.app.ref/8.0.30` DLL; no pack discrepancy exists.
+- **Fix applied:** wrap the 6 return expressions in `Ok(...)` (explicit construction; signatures and
+  Swagger unchanged; no Application-layer changes).
+
+### Root cause 2 — Program.cs(77,35)
+- Exception-handler switch assigned `StatusCodes.Status*` (which are **string** constants) into an
+  `int` tuple element, and `ctx.Response.StatusCode = status` assigned a string to an int.
+- **Fix applied:** tuple is now `(int code, string title, string detail)` with literal status codes;
+  same RFC 7807 payload, same mappings.
+
+### Verification
+- `dotnet build StokPlus.slnx --nologo` → **0 errors, 0 warnings** (all 6 projects).

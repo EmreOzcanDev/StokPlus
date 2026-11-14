@@ -4,7 +4,7 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 1: scaffold the clean-architecture solution, DbContext, first migration, docker-compose with MSSQL, Swagger, and health checks.
+Start Phase 2: Auth (JWT + refresh tokens, role policies, auth integration tests).
 
 ## Current Phase
 Phase 1
@@ -12,12 +12,12 @@ Phase 1
 ## Phases
 
 ### Phase 1: Foundation (Scaffold)
-- [ ] Create solution: `src/StokPlus.Domain`, `StokPlus.Application` (MediatR, FluentValidation), `StokPlus.Infrastructure` (EF Core, JWT), `StokPlus.Api` (controllers, ProblemDetails, Swagger)
-- [ ] DbContext + first EF Core migration
-- [ ] `deploy/docker-compose.yml` with MSSQL
-- [ ] Swagger + `/health` endpoint
-- **Status:** in_progress
-- **Verify:** `docker compose -f deploy/docker-compose.yml up -d && curl -fsS localhost:5000/health` (plus `dotnet build` and `dotnet ef migrations list` against MSSQL)
+- [x] Create solution: `src/StokPlus.Domain`, `StokPlus.Application` (MediatR, FluentValidation), `StokPlus.Infrastructure` (EF Core, JWT), `StokPlus.Api` (controllers, ProblemDetails, Swagger)
+- [x] DbContext + first EF Core migration (`InitialCreate`)
+- [x] `deploy/docker-compose.yml` with MSSQL
+- [x] Swagger + `/health` endpoint
+- **Status:** complete
+- **Verify (adapted — Docker unavailable in this environment):** `dotnet build StokPlus.slnx --nologo` → 0 errors ✅; `dotnet test StokPlus.slnx --nologo` → 13/13 passed ✅; `dotnet ef migrations add InitialCreate` ✅ (docker-compose up + curl left for a Docker-capable machine)
 
 ### Phase 2: Auth (JWT + Roles)
 - [ ] JWT access + refresh tokens
@@ -81,7 +81,12 @@ Phase 1
 |----------|-----------|
 | Follow the 9 milestone order from SPEC.md | Spec defines dependencies: foundation → auth → catalog/stock → orders → UI → perf → coverage → CI/CD → polish |
 | Legacy root planning files (no named plan) | Single-task project; no parallel plans needed |
+| `Ok(...)` wrapper for `ActionResult<IReadOnlyList<T>>` list endpoints | `ActionResult<T>` implicit conversion from `T` (ASP.NET Core 8) is not applicable when `T` is an interface; class/record types convert fine. See findings.md |
+| `dotnet-ef` pinned to 8.0.11 global tool | dotnet-ef 11.x cannot load a net8.0 startup project (System.Runtime 10.0.0.0 FileNotFound) |
 
 ## Errors Encountered
 | Error | Resolution |
 |-------|------------|
+| CS0029 ×6: `Task<IReadOnlyList<DTO>>` → `Task<ActionResult<IReadOnlyList<DTO>>>` | Wrapped the 6 list-endpoint returns in `Ok(...)` (interface `T` → no implicit conversion) |
+| CS0029 Program.cs(77,35): string → int | Exception-handler tuple now `(int code, string title, string detail)` with literal status codes (`StatusCodes.*` are string constants) |
+| `dotnet ef` FileNotFound (System.Runtime 10.0.0.0) | dotnet-ef 11.0.0 incompatible with net8.0; installed 8.0.11 |

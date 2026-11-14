@@ -1,0 +1,6 @@
+{
+  "StokPlus.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\ai-stack\\projects\\src\\StokPlus.Api",
+  "StokPlus.Application, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\ai-stack\\projects\\src\\StokPlus.Application",
+  "StokPlus.Domain, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\ai-stack\\projects\\src\\StokPlus.Domain",
+  "StokPlus.Infrastructure, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null": "C:\\ai-stack\\projects\\src\\StokPlus.Infrastructure"
+}
