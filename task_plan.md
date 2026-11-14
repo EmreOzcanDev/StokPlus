@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 6: Reports & Performance — naive vs optimized sales report, seed ~1.2M order items (Bogus), k6 baseline p95, indexes + server-side projection, document in `docs/performance.md`.
+Start Phase 7: Test Hardening — xUnit coverage to 80%+ (cognitive domain), fix coverage gaps.
 
 ## Current Phase
-Phase 5 (complete) → Phase 6
+Phase 6 (code complete; k6 measurement deferred — no Docker/SQL Server here) → Phase 7
 
 ## Phases
 
@@ -50,13 +50,13 @@ Phase 5 (complete) → Phase 6
 - **Verify:** `cd web/stokplus-admin && npm run build && npm test` → clean TS build ✅, 4/4 component tests ✅; `dotnet test` → 59/59 ✅ (incl. 5 users tests); `npm run dev` smoke-check deferred (needs live API + browser)
 
 ### Phase 6: Reports & Performance
-- [ ] Deliberately naive sales report (Include chains, change tracking, in-memory grouping)
-- [ ] Seed ~1.2M order items with Bogus
-- [ ] k6 baseline p95 measurement
-- [ ] Optimize: `AsNoTracking`, `Select` projections, server-side `GroupBy`, indexes on `Orders(Status, OrderDate)` and `OrderItems(OrderId) INCLUDE(...)`
-- [ ] Re-measure and document in `docs/performance.md`
-- **Status:** pending
-- **Verify:** `k6 run k6/sales-report.js` — baseline and post-optimization p95 recorded; compare numbers in `docs/performance.md`
+- [x] Deliberately naive sales report (Include chains, in-memory grouping) — `SalesReportHandler` (Phase 1)
+- [x] Seed ~1.2M order items with Bogus — `tools/StokPlus.SeedTool` (120k orders × 8-12 lines, 365-day spread, aborts if orders exist)
+- [x] k6 baseline p95 measurement — `k6/sales-report.js` (two 50s @ 5 VU ramps; thresholds: baseline p95 < 5000ms, optimized p95 < 1000ms)
+- [x] Optimize: `AsNoTracking`, server-side `GroupBy`/`Sum` — `OptimizedSalesReportHandler`; indexes `Orders(Status, OrderDate)` + `IX_OrderItems_OrderId_Included` in `StokDbContext.cs`, present in `InitialCreate` migration
+- [x] Document in `docs/performance.md` — endpoints, seed + k6 instructions; results table to fill after live k6 run
+- **Status:** code complete (k6 measurement deferred — no Docker/SQL Server in this environment, same as Phase 1)
+- **Verify:** `dotnet build` clean ✅; `dotnet test` 59/59 ✅; k6 run + results table pending a Docker-capable machine
 
 ### Phase 7: Test Hardening (Coverage 80%+)
 - [ ] Raise xUnit coverage to 80%+

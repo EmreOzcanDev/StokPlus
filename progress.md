@@ -1,5 +1,14 @@
 # Progress Log
 
+## 2026-07-23 — Phase 6 code complete (Reports & Performance)
+- tools/StokPlus.SeedTool: Bogus seeder, 120k orders × 8-12 lines (~1.1M items), 365-day spread, 5 categories / 50 products / 3 warehouses / 200 customers; aborts if orders exist
+- k6/sales-report.js: two 50s @ 5 VU ramps (baseline then optimized), thresholds baseline p95 < 5s / optimized p95 < 1s
+- docs/performance.md: endpoints, optimization explanation, seed + k6 instructions, results table pending
+- Baseline/optimized handlers + indexes already existed from Phase 1 (verified in StokDbContext.cs + InitialCreate migration)
+- Verify: dotnet build clean; dotnet test 59/59
+- Open: k6 run + results (needs Docker/SQL Server)
+
+
 ## 2026-07-23 — Phase 5 complete (Admin Panel)
 - web/stokplus-admin: Vite + React 19 + TS; TanStack Query, react-router-dom, RHF + Zod, Recharts, vitest + Testing Library
 - Pages: Login (RHF+Zod), Dashboard (sales stats + per-product Recharts bar), Catalog (products/categories + create form), Stock (levels + movements + adjust), Orders (list + reserve/ship/complete/cancel actions), Users (admin-only role editor)
