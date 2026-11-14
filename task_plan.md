@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 2: Auth (JWT + refresh tokens, role policies, auth integration tests).
+Start Phase 3: Catalog & Stock (catalog CRUD, stock adjust/transfer, StockMovement history).
 
 ## Current Phase
-Phase 1
+Phase 2
 
 ## Phases
 
@@ -20,11 +20,11 @@ Phase 1
 - **Verify (adapted — Docker unavailable in this environment):** `dotnet build StokPlus.slnx --nologo` → 0 errors ✅; `dotnet test StokPlus.slnx --nologo` → 13/13 passed ✅; `dotnet ef migrations add InitialCreate` ✅ (docker-compose up + curl left for a Docker-capable machine)
 
 ### Phase 2: Auth (JWT + Roles)
-- [ ] JWT access + refresh tokens
-- [ ] Admin / Manager / Staff roles and policies
-- [ ] Auth integration tests (WebApplicationFactory)
-- **Status:** pending
-- **Verify:** `dotnet test --filter FullyQualifiedName~Auth` — expect all auth tests green; token issue/refresh and role-denial cases covered
+- [x] JWT access + refresh tokens (rotating; `JwtTokenService` in Infrastructure.Security)
+- [x] Admin / Manager / Staff roles and policies (role-rank middleware in Program.cs; gates: catalog/stock/customers writes + reports require Manager+)
+- [x] Auth integration tests (WebApplicationFactory + EF InMemory)
+- **Status:** complete
+- **Verify:** `dotnet test --filter FullyQualifiedName~Auth` → 12/12 passed ✅ (login, wrong password 401, unknown user 401, refresh + rotation + replay 401, invalid refresh 401, me 200/401, unauthenticated 401, staff read 200, staff write 403, manager write passes gate, manager reports passes gate)
 
 ### Phase 3: Catalog & Stock
 - [ ] Categories, suppliers, products, warehouses
@@ -83,6 +83,10 @@ Phase 1
 | Legacy root planning files (no named plan) | Single-task project; no parallel plans needed |
 | `Ok(...)` wrapper for `ActionResult<IReadOnlyList<T>>` list endpoints | `ActionResult<T>` implicit conversion from `T` (ASP.NET Core 8) is not applicable when `T` is an interface; class/record types convert fine. See findings.md |
 | `dotnet-ef` pinned to 8.0.11 global tool | dotnet-ef 11.x cannot load a net8.0 startup project (System.Runtime 10.0.0.0 FileNotFound) |
+| `UserContext` static replaced by passing identity via `GetCurrentUserQuery(Username)` | static mutable state is racy across concurrent requests; Application layer has no ASP.NET reference, so controller passes `User` claim value into the query |
+| Read identity from `ClaimTypes.NameIdentifier`, not `sub` or `Name` | .NET 8's JsonWebTokenHandler maps the `sub` claim to `ClaimTypes.NameIdentifier` (verified empirically: principal contains `nameidentifier`, not `name`/`sub`) |
+| Role gate matches actual controller routes (`/api/categories`, `/api/suppliers`, `/api/warehouses`, `/api/products`), not `/api/catalog` | CatalogController is `[Route("api")]`; the old `/api/catalog` prefix never matched, leaving staff able to write catalog |
+| Integration tests use EF InMemory via `TestDbContext : StokDbContext` | Docker/MSSQL unavailable in this environment; `AddDbContext<TestDbContext>` last-registration-wins overrides the SQL Server context |
 
 ## Errors Encountered
 | Error | Resolution |

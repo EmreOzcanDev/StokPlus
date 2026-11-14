@@ -12,7 +12,7 @@ public record RefreshTokenCommand(string RefreshToken) : IRequest<AuthResultDto>
 public record RegisterUserCommand(string Username, string Password, string FullName, string Role)
     : IRequest<UserDto>;
 
-public record GetCurrentUserQuery() : IRequest<UserDto>;
+public record GetCurrentUserQuery(string? Username) : IRequest<UserDto>;
 
 public record AuthResultDto(string AccessToken, string RefreshToken, DateTime AccessExpiry, string Role);
 
@@ -116,7 +116,7 @@ public class GetCurrentUserHandler : IRequestHandler<GetCurrentUserQuery, UserDt
 
     public async Task<UserDto> Handle(GetCurrentUserQuery request, CancellationToken ct)
     {
-        var username = UserContext.CurrentUsername
+        var username = request.Username
             ?? throw new UnauthorizedAccessException("No authenticated user.");
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Username == username, ct)
             ?? throw new UnauthorizedAccessException("User no longer exists.");
@@ -124,8 +124,3 @@ public class GetCurrentUserHandler : IRequestHandler<GetCurrentUserQuery, UserDt
     }
 }
 
-/// <summary>Carries the authenticated identity into handlers (set by Api middleware).</summary>
-public static class UserContext
-{
-    public static string? CurrentUsername { get; set; }
-}

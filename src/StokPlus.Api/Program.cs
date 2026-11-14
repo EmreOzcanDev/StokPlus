@@ -89,7 +89,11 @@ app.Use(async (ctx, next) =>
 {
     var path = ctx.Request.Path.Value ?? string.Empty;
     var isApi = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase);
-    var isPublic = path.StartsWith("/api/auth/login", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
+    // Refresh must be public: clients arrive with an EXPIRED access token, so requiring a
+    // valid JWT here would make the refresh flow unusable. The handler validates the token.
+    var isPublic = path.StartsWith("/api/auth/login", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
 
     if (isApi && !isPublic)
     {
@@ -105,8 +109,13 @@ app.Use(async (ctx, next) =>
 
         // Manager+ areas: catalog writes, stock, customers writes, reports.
         bool isWrite = ctx.Request.Method is "POST" or "PUT" or "PATCH" or "DELETE";
+        // CatalogController is routed at /api/{categories,suppliers,warehouses,products}.
+        bool isCatalog = path.StartsWith("/api/categories", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/suppliers", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/warehouses", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/products", StringComparison.OrdinalIgnoreCase);
         int required = path.StartsWith("/api/reports", StringComparison.OrdinalIgnoreCase) ? 2
-            : (path.StartsWith("/api/catalog", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/stock", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/customers", StringComparison.OrdinalIgnoreCase)) && isWrite ? 2
+            : (isCatalog || path.StartsWith("/api/stock", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/customers", StringComparison.OrdinalIgnoreCase)) && isWrite ? 2
             : 1;
 
         if (rank < required)
@@ -117,16 +126,6 @@ app.Use(async (ctx, next) =>
         }
     }
     await next(ctx);
-});
-
-// Propagate the authenticated identity into MediatR handlers.
-app.Use(async (ctx, next) =>
-{
-    UserContext.CurrentUsername = ctx.User.Identity?.IsAuthenticated == true
-        ? ctx.User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value
-        : null;
-    try { await next(ctx); }
-    finally { UserContext.CurrentUsername = null; }
 });
 
 app.MapControllers();

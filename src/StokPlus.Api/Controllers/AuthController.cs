@@ -21,7 +21,8 @@ public class AuthController : ControllerBase
 
     [HttpGet("me")]
     public async Task<ActionResult<UserDto>> Me() =>
-        await _mediator.Send(new GetCurrentUserQuery());
+        // .NET 8 maps the "sub" claim to ClaimTypes.NameIdentifier.
+        await _mediator.Send(new GetCurrentUserQuery(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value));
 
     [HttpPost("register")]
     public async Task<ActionResult<UserDto>> Register([FromBody] RegisterUserCommand cmd) =>

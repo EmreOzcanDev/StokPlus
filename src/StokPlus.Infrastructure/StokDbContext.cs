@@ -8,6 +8,7 @@ namespace StokPlus.Infrastructure;
 public class StokDbContext : AppDbContext
 {
     public StokDbContext(DbContextOptions<StokDbContext> options) : base(options) { }
+    protected StokDbContext(DbContextOptions options) : base(options) { }
 
     protected override void OnModelCreating(ModelBuilder mb)
     {
