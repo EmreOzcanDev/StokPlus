@@ -4,10 +4,10 @@
 Build StokPlus end-to-end: .NET 8 clean-architecture Web API (EF Core + MSSQL, JWT roles), React + TS admin panel, measured sales-report performance optimization, xUnit at 80%+ coverage, and an Azure DevOps pipeline shipping Docker images to Azure App Service.
 
 ## Next Step
-Start Phase 5: Admin Panel (React + TS) — `web/stokplus-admin` Vite scaffold, login + dashboard + catalog/stock/orders/users pages, role-aware UI.
+Start Phase 6: Reports & Performance — naive vs optimized sales report, seed ~1.2M order items (Bogus), k6 baseline p95, indexes + server-side projection, document in `docs/performance.md`.
 
 ## Current Phase
-Phase 4 (complete) → Phase 5
+Phase 5 (complete) → Phase 6
 
 ## Phases
 
@@ -42,11 +42,12 @@ Phase 4 (complete) → Phase 5
   - Note: OrderTests fixture seeds role `Admin` (auth architecture requires Manager+ for these endpoints; `Staff` gets 403)
 
 ### Phase 5: Admin Panel (React + TS)
-- [ ] `web/stokplus-admin`: Vite, React, TypeScript, TanStack Query, React Hook Form + Zod, Recharts
-- [ ] Login, dashboard, catalog, stock, orders, users pages
-- [ ] Role-aware UI
-- **Status:** pending
-- **Verify:** `cd web/stokplus-admin && npm run build && npm test` — clean TS build, component tests pass; `npm run dev` smoke-check login → dashboard
+- [x] `web/stokplus-admin`: Vite, React, TypeScript, TanStack Query, React Hook Form + Zod, Recharts
+- [x] Login, dashboard, catalog, stock, orders, users pages
+- [x] Role-aware UI (Staff read-only forms hidden; Users page Admin-only via nav + page guard + API gate)
+- [x] New admin-only `GET/PATCH /api/users` endpoint (UsersController) + 5 integration tests
+- **Status:** complete
+- **Verify:** `cd web/stokplus-admin && npm run build && npm test` → clean TS build ✅, 4/4 component tests ✅; `dotnet test` → 59/59 ✅ (incl. 5 users tests); `npm run dev` smoke-check deferred (needs live API + browser)
 
 ### Phase 6: Reports & Performance
 - [ ] Deliberately naive sales report (Include chains, change tracking, in-memory grouping)

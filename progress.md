@@ -1,5 +1,15 @@
 # Progress Log
 
+## 2026-07-23 — Phase 5 complete (Admin Panel)
+- web/stokplus-admin: Vite + React 19 + TS; TanStack Query, react-router-dom, RHF + Zod, Recharts, vitest + Testing Library
+- Pages: Login (RHF+Zod), Dashboard (sales stats + per-product Recharts bar), Catalog (products/categories + create form), Stock (levels + movements + adjust), Orders (list + reserve/ship/complete/cancel actions), Users (admin-only role editor)
+- Role-aware UI: Staff sees read-only (forms hidden), Users nav item Admin-only, page guard + API gate
+- New backend: src/StokPlus.Api/Controllers/UsersController.cs — GET /api/users, PATCH /api/users/{id}/role; Program.cs gate: /api/users → rank 3 (Admin)
+- New tests: tests/StokPlus.IntegrationTests/Users/UsersTests.cs — 5 tests (staff/manager 403, admin list, role update + staff denied, 404 unknown)
+- Verify: `npm run build` clean; `npm test` 4/4; `dotnet test` 59/59
+- Open: `npm run dev` smoke-check (needs live API + browser)
+
+
 ## 2026-07-23 — Phase 4 complete (Orders)
 - Wrote tests/StokPlus.IntegrationTests/Orders/OrderTests.cs — 10 tests:
   - CreateOrder_Pending_WithCalculatedTotal (4 x 12.50 = 50)

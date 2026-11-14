@@ -114,7 +114,8 @@ app.Use(async (ctx, next) =>
             || path.StartsWith("/api/suppliers", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("/api/warehouses", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("/api/products", StringComparison.OrdinalIgnoreCase);
-        int required = path.StartsWith("/api/reports", StringComparison.OrdinalIgnoreCase) ? 2
+        int required = path.StartsWith("/api/users", StringComparison.OrdinalIgnoreCase) ? 3
+            : path.StartsWith("/api/reports", StringComparison.OrdinalIgnoreCase) ? 2
             : (isCatalog || path.StartsWith("/api/stock", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/customers", StringComparison.OrdinalIgnoreCase)) && isWrite ? 2
             : 1;
 
