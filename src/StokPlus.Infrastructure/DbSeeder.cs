@@ -41,7 +41,9 @@ public static class DbSeeder
             db.Categories.AddRange(c1, c2);
             await db.SaveChangesAsync(ct);
         }
-        var cat = (await db.Categories.OrderBy(c => c.Id).ToListAsync(ct)).First();
+        var categories = await db.Categories.OrderBy(c => c.Id).ToListAsync(ct);
+        var electronics = categories.FirstOrDefault(c => c.Name == "Electronics") ?? categories[0];
+        var office = categories.FirstOrDefault(c => c.Name == "Office") ?? categories[0];
 
         if (!await db.Warehouses.AnyAsync(ct))
         {
@@ -58,9 +60,9 @@ public static class DbSeeder
 
         if (!await db.Products.AnyAsync(ct))
         {
-            db.Products.Add(new Product { Name = "USB-C Cable", Sku = "USB-001", UnitPrice = 9.99m, CategoryId = cat.Id, SupplierId = supplier.Id });
-            db.Products.Add(new Product { Name = "Mechanical Keyboard", Sku = "KB-001", UnitPrice = 89.99m, CategoryId = cat.Id, SupplierId = supplier.Id });
-            db.Products.Add(new Product { Name = "A4 Paper Pack", Sku = "PAP-001", UnitPrice = 12.50m, CategoryId = cat.Id, SupplierId = supplier.Id });
+            db.Products.Add(new Product { Name = "USB-C Cable", Sku = "USB-001", UnitPrice = 9.99m, CategoryId = electronics.Id, SupplierId = supplier.Id });
+            db.Products.Add(new Product { Name = "Mechanical Keyboard", Sku = "KB-001", UnitPrice = 89.99m, CategoryId = electronics.Id, SupplierId = supplier.Id });
+            db.Products.Add(new Product { Name = "A4 Paper Pack", Sku = "PAP-001", UnitPrice = 12.50m, CategoryId = office.Id, SupplierId = supplier.Id });
         }
 
         if (!await db.Customers.AnyAsync(ct))

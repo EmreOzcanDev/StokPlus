@@ -31,7 +31,7 @@ Endpoints:
 | `GET /api/reports/sales` | Baseline (in-memory aggregation) |
 | `GET /api/reports/sales/optimized` | Server-side aggregate |
 
-Both require `Manager` role or above (route-level gate in `Program.cs`).
+Both require `Manager` role or above (`ManagerOrAbove` policy on `ReportsController`).
 
 ## Seeding
 

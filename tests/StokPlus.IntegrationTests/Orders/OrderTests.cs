@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using FluentAssertions;
 using StokPlus.Application.Auth;
 using StokPlus.Application.Catalog;
@@ -13,6 +15,8 @@ namespace StokPlus.IntegrationTests.Orders;
 
 public class OrderTests : IClassFixture<ApiFactory>
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
     private readonly ApiFactory _factory;
 
     public OrderTests(ApiFactory factory) => _factory = factory;
@@ -50,7 +54,7 @@ public class OrderTests : IClassFixture<ApiFactory>
         });
         var body = await resp.Content.ReadAsStringAsync();
         resp.StatusCode.Should().Be(HttpStatusCode.OK, $"create order failed: {body}");
-        return (await resp.Content.ReadFromJsonAsync<OrderDto>())!;
+        return (await resp.Content.ReadFromJsonAsync<OrderDto>(Json))!;
     }
 
     [Fact]
@@ -59,6 +63,8 @@ public class OrderTests : IClassFixture<ApiFactory>
         var (client, customer, product, _, _) = await SetupAsync();
         var order = await CreateOrderAsync(client, customer, product, 4);
 
+        var raw = await client.GetStringAsync($"/api/orders/{order.Id}");
+        raw.Should().Contain("\"status\":\"Pending\"", "the admin panel matches order status by name");
         order.Status.Should().Be(OrderStatus.Pending);
         order.CustomerId.Should().Be(customer);
         order.TotalAmount.Should().Be(50m, "4 x 12.50 from product price");
@@ -72,7 +78,7 @@ public class OrderTests : IClassFixture<ApiFactory>
 
         var resp = await client.PostAsJsonAsync($"/api/orders/{order.Id}/reserve", new { });
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await resp.Content.ReadFromJsonAsync<OrderDto>())!.Status.Should().Be(OrderStatus.Reserved);
+        (await resp.Content.ReadFromJsonAsync<OrderDto>(Json))!.Status.Should().Be(OrderStatus.Reserved);
 
         var after = await client.GetFromJsonAsync<IReadOnlyList<StockItemDto>>($"/api/stock?productId={product}");
         after!.Sum(s => s.Quantity).Should().Be(stock - 7);
@@ -110,10 +116,10 @@ public class OrderTests : IClassFixture<ApiFactory>
 
         var resp = await client.PostAsJsonAsync($"/api/orders/{order.Id}/ship", new { });
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        var shipped = (await resp.Content.ReadFromJsonAsync<OrderDto>())!;
+        var shipped = (await resp.Content.ReadFromJsonAsync<OrderDto>(Json))!;
         shipped.Status.Should().Be(OrderStatus.Shipped);
 
-        var detail = (await client.GetFromJsonAsync<OrderDetailDto>($"/api/orders/{order.Id}"))!;
+        var detail = (await client.GetFromJsonAsync<OrderDetailDto>($"/api/orders/{order.Id}", Json))!;
         detail.ShippedAt.Should().NotBeNull();
         detail.Items.Should().ContainSingle().Which.LineTotal.Should().Be(25m);
     }
@@ -128,7 +134,7 @@ public class OrderTests : IClassFixture<ApiFactory>
 
         var resp = await client.PostAsJsonAsync($"/api/orders/{order.Id}/complete", new { });
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await resp.Content.ReadFromJsonAsync<OrderDto>())!.Status.Should().Be(OrderStatus.Completed);
+        (await resp.Content.ReadFromJsonAsync<OrderDto>(Json))!.Status.Should().Be(OrderStatus.Completed);
     }
 
     [Fact]
@@ -140,7 +146,7 @@ public class OrderTests : IClassFixture<ApiFactory>
 
         var resp = await client.PostAsJsonAsync($"/api/orders/{order.Id}/cancel", new { });
         resp.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await resp.Content.ReadFromJsonAsync<OrderDto>())!.Status.Should().Be(OrderStatus.Cancelled);
+        (await resp.Content.ReadFromJsonAsync<OrderDto>(Json))!.Status.Should().Be(OrderStatus.Cancelled);
 
         var after = await client.GetFromJsonAsync<IReadOnlyList<StockItemDto>>($"/api/stock?productId={product}");
         after!.Sum(s => s.Quantity).Should().Be(stock, "cancellation releases the reservation");
@@ -168,7 +174,7 @@ public class OrderTests : IClassFixture<ApiFactory>
         var (client, customer, product, _, _) = await SetupAsync();
         var order = await CreateOrderAsync(client, customer, product, 1);
 
-        var page = await client.GetFromJsonAsync<PagedResult<OrderDto>>($"/api/orders?customerId={customer}&page=1&pageSize=10");
+        var page = await client.GetFromJsonAsync<PagedResult<OrderDto>>($"/api/orders?customerId={customer}&page=1&pageSize=10", Json);
         page!.Total.Should().BeGreaterOrEqualTo(1);
         page.Items.Should().Contain(o => o.Id == order.Id);
     }

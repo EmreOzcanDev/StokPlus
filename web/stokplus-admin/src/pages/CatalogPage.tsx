@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type CategoryDto, type ProductDto } from '../api'
+import { api, type CategoryDto, type Paged, type ProductDto } from '../api'
 import { canWrite, useAuth } from '../auth'
 
 export default function CatalogPage() {
@@ -9,7 +9,7 @@ export default function CatalogPage() {
   const qc = useQueryClient()
 
   const categories = useQuery<CategoryDto[]>({ queryKey: ['categories'], queryFn: () => api<CategoryDto[]>('/categories') })
-  const products = useQuery<ProductDto[]>({ queryKey: ['products'], queryFn: () => api<ProductDto[]>('/products') })
+  const products = useQuery<Paged<ProductDto>>({ queryKey: ['products'], queryFn: () => api<Paged<ProductDto>>('/products?pageSize=100') })
 
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
@@ -39,7 +39,7 @@ export default function CatalogPage() {
           <tr><th>Name</th><th>SKU</th><th>Price</th><th>Category</th><th>Active</th></tr>
         </thead>
         <tbody>
-          {(products.data ?? []).map((p) => (
+          {(products.data?.items ?? []).map((p) => (
             <tr key={p.id}>
               <td>{p.name}</td>
               <td>{p.sku}</td>

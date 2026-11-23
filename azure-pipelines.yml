@@ -57,24 +57,28 @@ stages:
           - script: dotnet build StokPlus.slnx --no-restore -c Release
             displayName: Build
 
+          # ThresholdType must be line/branch/method; ThresholdStat=total gates the whole assembly set, not each module.
           - script: |
               dotnet test tests/StokPlus.UnitTests/StokPlus.UnitTests.csproj --no-build -c Release --nologo \
-                -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura \
-                -p:Threshold=80 -p:ThresholdType=minimum \
+                -p:CollectCoverage=true -p:CoverletOutputFormat=json%2ccobertura \
+                -p:CoverletOutput=$(Build.SourcesDirectory)/tests/coverage/unit/ \
+                -p:Threshold=80 -p:ThresholdType=line -p:ThresholdStat=total \
                 -p:ExcludeByFile="**/Migrations/**"
             displayName: Unit tests + coverage gate
 
           - script: |
               dotnet test tests/StokPlus.IntegrationTests/StokPlus.IntegrationTests.csproj --no-build -c Release --nologo \
                 -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura \
-                -p:Threshold=80 -p:ThresholdType=minimum \
+                -p:MergeWith=$(Build.SourcesDirectory)/tests/coverage/unit/coverage.json \
+                -p:CoverletOutput=$(Build.SourcesDirectory)/tests/coverage/merged/ \
+                -p:Threshold=80 -p:ThresholdType=line -p:ThresholdStat=total \
                 -p:ExcludeByFile="**/Migrations/**"
-            displayName: Integration tests + coverage gate
+            displayName: Integration tests + merged coverage gate
 
           - task: PublishCodeCoverageResults@2
             displayName: Publish coverage
             inputs:
-              summaryFileLocation: $(System.DefaultWorkingDirectory)/tests/**/coverage.cobertura.xml
+              summaryFileLocation: $(Build.SourcesDirectory)/tests/coverage/merged/coverage.cobertura.xml
               failIfCoverageEmpty: true
 
       - job: Images

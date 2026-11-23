@@ -85,15 +85,21 @@ It is excluded from the 80% target via `--exclude=Migrations` (merge script) and
 
 ## Coverage gate (CI)
 
-Per-suite gate with coverlet (verified passing for both test projects):
+`azure-pipelines.yml` gates twice with coverlet: unit tests alone (94.1%), then integration tests merged into the unit results with `MergeWith` (95.2%). Both require ≥ 80% total line coverage:
 
 ```bash
-dotnet test tests/StokPlus.UnitTests --nologo \
-  -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum \
-  -p:ExcludeByFile="**/Migrations/**"
+dotnet test tests/StokPlus.UnitTests -p:CollectCoverage=true \
+  -p:CoverletOutputFormat=json%2ccobertura -p:CoverletOutput=$PWD/tests/coverage/unit/ \
+  -p:Threshold=80 -p:ThresholdType=line -p:ThresholdStat=total -p:ExcludeByFile="**/Migrations/**"
+dotnet test tests/StokPlus.IntegrationTests -p:CollectCoverage=true \
+  -p:MergeWith=$PWD/tests/coverage/unit/coverage.json -p:CoverletOutput=$PWD/tests/coverage/merged/ \
+  -p:CoverletOutputFormat=cobertura \
+  -p:Threshold=80 -p:ThresholdType=line -p:ThresholdStat=total -p:ExcludeByFile="**/Migrations/**"
 ```
 
-Merged cross-suite gate:
+`ThresholdType` only accepts `line`, `branch` or `method`; an earlier `ThresholdType=minimum` was silently ignored, so that gate never failed (verified: a 99% threshold still passed). With the settings above, a 99% threshold fails the build.
+
+The per-file breakdown script gives the same merged figure:
 
 ```bash
 node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml \

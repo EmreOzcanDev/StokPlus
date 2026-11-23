@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type CustomerDto, type OrderDto } from '../api'
+import { api, type CustomerDto, type OrderDto, type Paged } from '../api'
 import { canWrite, useAuth } from '../auth'
 
 const actions: { status: string; label: string; path: (id: number) => string; needsUserId?: boolean }[] = [
@@ -15,7 +15,7 @@ export default function OrdersPage() {
   const writable = canWrite(user?.role)
   const qc = useQueryClient()
 
-  const orders = useQuery<OrderDto[]>({ queryKey: ['orders'], queryFn: () => api<OrderDto[]>('/orders') })
+  const orders = useQuery<Paged<OrderDto>>({ queryKey: ['orders'], queryFn: () => api<Paged<OrderDto>>('/orders?pageSize=100') })
   const customers = useQuery<CustomerDto[]>({ queryKey: ['customers'], queryFn: () => api<CustomerDto[]>('/customers') })
 
   const [customerId, setCustomerId] = useState('')
@@ -50,7 +50,7 @@ export default function OrdersPage() {
           <tr><th>#</th><th>Customer</th><th>Status</th><th>Ordered</th><th>Total</th><th>Actions</th></tr>
         </thead>
         <tbody>
-          {(orders.data ?? []).map((o) => (
+          {(orders.data?.items ?? []).map((o) => (
             <tr key={o.id}>
               <td>{o.id}</td>
               <td>{custName(o.customerId)}</td>

@@ -7,3 +7,4 @@ dist/
 *.log
 coverage.json
 coverage.cobertura.xml
+tests/coverage/

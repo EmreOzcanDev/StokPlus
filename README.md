@@ -112,13 +112,10 @@ Errors use RFC 7807 `ProblemDetails` with FluentValidation messages. `GET /healt
 
 ```bash
 dotnet test StokPlus.slnx                                  # 132 tests: 83 unit + 49 integration
-dotnet test tests/StokPlus.UnitTests -p:CollectCoverage=true \
-  -p:Threshold=80 -p:ThresholdType=minimum -p:ExcludeByFile="**/Migrations/**"
-node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml \
-  --exclude=Migrations --check=80                            # merged: 95.2%
+cd web/stokplus-admin && npx vitest run                    # 8 admin-panel tests
 ```
 
-Details: [docs/testing.md](docs/testing.md). Integration tests run against EF InMemory (Docker-free); the CI coverage gate excludes generated EF migration files.
+CI gates on ≥ 80% total line coverage with coverlet: unit tests alone (94.1%) and unit + integration merged via `MergeWith` (95.2%), excluding generated EF migrations. Exact commands and per-assembly numbers: [docs/testing.md](docs/testing.md). Integration tests run against EF InMemory (Docker-free).
 
 ## Performance
 
@@ -128,4 +125,6 @@ Measured with `k6/sales-report.js` (5 VUs) on ~1.2M order items seeded by `tools
 
 ## CI/CD
 
-`azure-pipelines.yml` (Azure DevOps): restore/build → unit + integration tests with an 80% coverlet gate → build & push `stokplus/api` + `stokplus/admin` images to ACR → `dotnet ef database update` against Azure SQL → deploy both container App Services (app settings from Key Vault) → `curl /health` smoke test.
+`azure-pipelines.yml` (Azure DevOps): restore/build → unit + integration tests with an 80% coverlet gate → build & push `stokplus/api` + `stokplus/admin` images to ACR → `dotnet ef database update` against Azure SQL → deploy both container App Services (app settings from the `stokplus-azure` variable group's secret variables) → `curl /health` smoke test.
+
+It runs on a self-hosted Linux agent (`deploy/agent/`, a container using the host's Docker). `deploy/azure/provision.ps1` creates the resource group (ACR Basic, B1 Linux plan, two Web Apps for Containers, Azure SQL free offer), the service principal, and the DevOps service connections and variable group; `deploy/azure/teardown.ps1` removes them.

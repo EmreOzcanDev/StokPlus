@@ -10,6 +10,7 @@ export interface OrderDto { id: number; customerId: number; customerName: string
 export interface OrderDetailDto extends OrderDto { shippedAt?: string | null; items: OrderItemDetailDto[] }
 export interface CustomerDto { id: number; name: string; email?: string | null; phone?: string | null }
 export interface UserListItem { id: number; username: string; fullName: string; role: string; isActive: boolean }
+export interface Paged<T> { items: T[]; page: number; pageSize: number; total: number }
 export interface ProductSales { productName: string; unitsSold: number; revenue: number }
 export interface SalesReport {
   byProduct: ProductSales[]
