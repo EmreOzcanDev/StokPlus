@@ -27,9 +27,17 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 function Invoke-Az {
-    $out = & az @args
-    if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed (exit $LASTEXITCODE)" }
+    # Windows PowerShell 5.1 turns redirected native stderr (az warnings) into errors; rely on the exit code.
+    $ErrorActionPreference = 'Continue'
+    $out = & az @args --only-show-errors
+    if ($LASTEXITCODE -ne 0) { throw "az $($args[0..2] -join ' ') failed (exit $LASTEXITCODE)" }
     $out
+}
+
+function Test-AzResource {
+    $ErrorActionPreference = 'Continue'
+    $id = & az @args --query id -o tsv --only-show-errors 2>$null
+    [bool]$id
 }
 
 function New-Secret([int] $Length) {
@@ -59,13 +67,19 @@ Write-Host "Subscription: $($sub.name)  Location: $Location  Suffix: $Suffix"
 Invoke-Az group create -n $ResourceGroup -l $Location -o none
 
 Write-Host 'Container registry (Basic)...'
-Invoke-Az acr create -g $ResourceGroup -n $acr --sku Basic --admin-enabled true -o none
+if (-not (Test-AzResource acr show -g $ResourceGroup -n $acr)) {
+    Invoke-Az acr create -g $ResourceGroup -n $acr --sku Basic --admin-enabled true -o none
+}
 $acrPassword = Invoke-Az acr credential show -n $acr --query 'passwords[0].value' -o tsv
 
 Write-Host 'App Service plan (B1 Linux) + web apps...'
-Invoke-Az appservice plan create -g $ResourceGroup -n $plan --is-linux --sku B1 -o none
+if (-not (Test-AzResource appservice plan show -g $ResourceGroup -n $plan)) {
+    Invoke-Az appservice plan create -g $ResourceGroup -n $plan --is-linux --sku B1 -o none
+}
 foreach ($app in $apiApp, $adminApp) {
-    Invoke-Az webapp create -g $ResourceGroup -p $plan -n $app --container-image-name 'nginx:alpine' -o none
+    if (-not (Test-AzResource webapp show -g $ResourceGroup -n $app)) {
+        Invoke-Az webapp create -g $ResourceGroup -p $plan -n $app --container-image-name 'nginx:alpine' -o none
+    }
     Invoke-Az webapp config appsettings set -g $ResourceGroup -n $app -o none --settings `
         "DOCKER_REGISTRY_SERVER_URL=https://$acr.azurecr.io" `
         "DOCKER_REGISTRY_SERVER_USERNAME=$acr" `
@@ -73,23 +87,31 @@ foreach ($app in $apiApp, $adminApp) {
 }
 
 Write-Host 'Azure SQL (free offer, serverless)...'
-Invoke-Az sql server create -g $ResourceGroup -n $sqlServer -l $Location -u $sqlUser -p $sqlPassword -o none
+if (Test-AzResource sql server show -g $ResourceGroup -n $sqlServer) {
+    # Rerun: the password generated above is new, so reset it to keep the variable group in sync.
+    Invoke-Az sql server update -g $ResourceGroup -n $sqlServer -p $sqlPassword -o none
+} else {
+    Invoke-Az sql server create -g $ResourceGroup -n $sqlServer -l $Location -u $sqlUser -p $sqlPassword -o none
+}
 Invoke-Az sql server firewall-rule create -g $ResourceGroup -s $sqlServer -n AllowAzureServices `
     --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0 -o none
 $agentIp = (Invoke-RestMethod 'https://api.ipify.org').Trim()
 Invoke-Az sql server firewall-rule create -g $ResourceGroup -s $sqlServer -n PipelineAgent `
     --start-ip-address $agentIp --end-ip-address $agentIp -o none
-& az sql db create -g $ResourceGroup -s $sqlServer -n StokPlus -o none `
-    --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 2 `
-    --use-free-limit --free-limit-exhaustion-behavior AutoPause
-if ($LASTEXITCODE -ne 0) {
-    Write-Warning 'SQL free offer unavailable on this subscription; falling back to Basic (~0.16 USD/day).'
-    Invoke-Az sql db create -g $ResourceGroup -s $sqlServer -n StokPlus --edition Basic -o none
+if (-not (Test-AzResource sql db show -g $ResourceGroup -s $sqlServer -n StokPlus)) {
+    try {
+        Invoke-Az sql db create -g $ResourceGroup -s $sqlServer -n StokPlus -o none `
+            --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 2 `
+            --use-free-limit --free-limit-exhaustion-behavior AutoPause
+    } catch {
+        Write-Warning 'SQL free offer unavailable on this subscription; falling back to Basic (~0.16 USD/day).'
+        Invoke-Az sql db create -g $ResourceGroup -s $sqlServer -n StokPlus --edition Basic -o none
+    }
 }
 
 # ---------- Azure DevOps ----------
 Invoke-Az devops configure --defaults organization=$Org
-$existing = & az devops project show --project $Project --query id -o tsv 2>$null
+$existing = (Invoke-Az devops project list --query "value[?name=='$Project'].id" -o tsv)
 if (-not $existing) {
     Write-Host "Azure DevOps project '$Project'..."
     Invoke-Az devops project create --name $Project --visibility private -o none
@@ -97,17 +119,25 @@ if (-not $existing) {
 Invoke-Az devops configure --defaults organization=$Org project=$Project
 $projectId = Invoke-Az devops project show --project $Project --query id -o tsv
 
+function Get-EndpointId([string] $Name) {
+    Invoke-Az devops service-endpoint list --query "[?name=='$Name'].id | [0]" -o tsv
+}
+
 Write-Host 'Service connection stokplus-azure (service principal scoped to the resource group)...'
-$sp = Invoke-Az ad sp create-for-rbac --name "stokplus-pipeline-$Suffix" --role Contributor `
-    --scopes "/subscriptions/$($sub.id)/resourceGroups/$ResourceGroup" -o json | ConvertFrom-Json
-$env:AZURE_DEVOPS_EXT_AZURE_RM_SERVICE_PRINCIPAL_KEY = $sp.password
-$armId = Invoke-Az devops service-endpoint azurerm create --name stokplus-azure `
-    --azure-rm-service-principal-id $sp.appId --azure-rm-subscription-id $sub.id `
-    --azure-rm-subscription-name $sub.name --azure-rm-tenant-id $sp.tenant --query id -o tsv
-Remove-Item Env:AZURE_DEVOPS_EXT_AZURE_RM_SERVICE_PRINCIPAL_KEY
-Invoke-Az devops service-endpoint update --id $armId --enable-for-all true -o none
+if (-not (Get-EndpointId 'stokplus-azure')) {
+    $sp = Invoke-Az ad sp create-for-rbac --name "stokplus-pipeline-$Suffix" --role Contributor `
+        --scopes "/subscriptions/$($sub.id)/resourceGroups/$ResourceGroup" -o json | ConvertFrom-Json
+    $env:AZURE_DEVOPS_EXT_AZURE_RM_SERVICE_PRINCIPAL_KEY = $sp.password
+    $armId = Invoke-Az devops service-endpoint azurerm create --name stokplus-azure `
+        --azure-rm-service-principal-id $sp.appId --azure-rm-subscription-id $sub.id `
+        --azure-rm-subscription-name $sub.name --azure-rm-tenant-id $sp.tenant --query id -o tsv
+    Remove-Item Env:AZURE_DEVOPS_EXT_AZURE_RM_SERVICE_PRINCIPAL_KEY
+    Invoke-Az devops service-endpoint update --id $armId --enable-for-all true -o none
+}
 
 Write-Host 'Service connection stokplus-acr (Docker registry)...'
+$oldAcrEndpoint = Get-EndpointId 'stokplus-acr'
+if ($oldAcrEndpoint) { Invoke-Az devops service-endpoint delete --id $oldAcrEndpoint --yes -o none }
 $endpointFile = New-TemporaryFile
 @{
     name = 'stokplus-acr'; type = 'dockerregistry'; url = "https://$acr.azurecr.io"
@@ -121,6 +151,8 @@ try {
 Invoke-Az devops service-endpoint update --id $acrId --enable-for-all true -o none
 
 Write-Host 'Variable group stokplus-azure...'
+$oldGroup = Invoke-Az pipelines variable-group list --group-name stokplus-azure --query '[0].id' -o tsv
+if ($oldGroup) { Invoke-Az pipelines variable-group delete --id $oldGroup --yes -o none }
 $groupId = Invoke-Az pipelines variable-group create --name stokplus-azure --authorize true --query id -o tsv --variables `
     "ACR_NAME=$acr" "API_APP=$apiApp" "ADMIN_APP=$adminApp" "AZURE_SQL_SERVER=$sqlServer" `
     'JWT_ISSUER=StokPlus' 'JWT_AUDIENCE=StokPlusAdmin' 'ACCESS_TOKEN_MINUTES=30'
