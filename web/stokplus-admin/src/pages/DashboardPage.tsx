@@ -1,24 +1,38 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type SalesReport } from '../api'
+import { api, ApiError, type SalesReport } from '../api'
 import { canWrite, useAuth } from '../auth'
 
-export default function DashboardPage() {
-  const { user } = useAuth()
+function last30Days() {
   const to = new Date()
   const from = new Date(to)
   from.setDate(from.getDate() - 30)
+  return { from: from.toISOString(), to: to.toISOString() }
+}
+
+export default function DashboardPage() {
+  const { user } = useAuth()
+  // Fixed per mount: a range derived on every render changes the query key and refetches forever.
+  const [range] = useState(last30Days)
 
   const { data, error } = useQuery<SalesReport>({
-    queryKey: ['sales', from.toISOString(), to.toISOString()],
-    queryFn: () => api<SalesReport>(`/reports/sales?from=${from.toISOString()}&to=${to.toISOString()}`),
+    queryKey: ['sales', range.from, range.to],
+    queryFn: () =>
+      api<SalesReport>(
+        `/reports/sales/optimized?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`,
+      ),
   })
 
   return (
     <section>
       <h2>Dashboard</h2>
       {error ? (
-        <p className="muted">Sales report requires Manager role — {user?.role} cannot view it.</p>
+        <p className="muted">
+          {error instanceof ApiError && error.status === 403
+            ? `Sales report requires Manager role — ${user?.role} cannot view it.`
+            : `Could not load sales report: ${error.message}`}
+        </p>
       ) : !data ? (
         <p className="muted">Loading…</p>
       ) : (
