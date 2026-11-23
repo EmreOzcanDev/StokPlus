@@ -1,14 +1,15 @@
 # StokPlus — build, test (coverage gate), push images, migrate Azure SQL, deploy to App Service.
 #
 # Prerequisites (Azure side):
-#   - Resource group with: Azure SQL (StokPlus db), Azure Container Registry (stokplus-acr),
-#     App Service (Linux) "stokplus-api" (container) and "stokplus-admin" (container),
-#     Key Vault holding secrets. Both App Services need AcrPull on the registry
-#     (managed identity, or ACR admin credentials).
+#   - Resource group with: Azure SQL (StokPlus db), Azure Container Registry,
+#     one Linux App Service plan hosting two container web apps (API + admin).
+#     Both web apps need pull access to the registry (managed identity, or ACR admin credentials).
+#   - A running agent in the "Default" pool (deploy/agent), unless selfHosted=false.
 #   - Service connections: stokplus-acr (Docker registry), stokplus-azure (Azure RM).
-#   - Variable group "stokplus-azure" (sourced from Key Vault) exposing:
-#       AZURE_SQL_SERVER, AZURE_SQL_PASSWORD,
-#       JWT_ISSUER, JWT_AUDIENCE, JWT_KEY, ACCESS_TOKEN_MINUTES
+#   - Variable group "stokplus-azure" (deploy/azure/provision.ps1 creates the resources and prints the values):
+#       ACR_NAME, API_APP, ADMIN_APP,
+#       AZURE_SQL_SERVER, AZURE_SQL_PASSWORD (secret),
+#       JWT_ISSUER, JWT_AUDIENCE, JWT_KEY (secret), ACCESS_TOKEN_MINUTES
 
 name: $(Date:yyyyMMdd)$(Rev:.r)
 
@@ -17,17 +18,26 @@ trigger:
     include:
       - main
 
+parameters:
+  # Self-hosted Linux agent (deploy/agent) or a Microsoft-hosted ubuntu-latest agent.
+  - name: selfHosted
+    type: boolean
+    default: true
+
 pool:
-  vmImage: ubuntu-latest
+  ${{ if parameters.selfHosted }}:
+    name: Default
+  ${{ else }}:
+    vmImage: ubuntu-latest
 
 variables:
   - group: stokplus-azure
   - name: acrLoginServer
-    value: stokplus-acr.azurecr.io
+    value: $(ACR_NAME).azurecr.io
   - name: apiUrl
-    value: https://stokplus-api.azurewebsites.net
+    value: https://$(API_APP).azurewebsites.net
   - name: adminUrl
-    value: https://stokplus-admin.azurewebsites.net
+    value: https://$(ADMIN_APP).azurewebsites.net
 
 stages:
   - stage: Build
@@ -133,14 +143,14 @@ stages:
               packageType: sdk
               version: 8.0.x
 
-          - script: dotnet tool install --global dotnet-ef --version 8.0.11
+          - script: dotnet tool install dotnet-ef --version 8.0.11 --tool-path $(Agent.TempDirectory)/ef
             displayName: Install dotnet-ef
 
           - script: |
-              dotnet ef database update \
+              $(Agent.TempDirectory)/ef/dotnet-ef database update \
                 --project src/StokPlus.Infrastructure \
                 --startup-project src/StokPlus.Api \
-                --connection "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False"
+                --connection "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False;Connect Timeout=90"
             displayName: dotnet ef database update
 
   - stage: Deploy
@@ -156,11 +166,11 @@ stages:
             displayName: Deploy API container
             inputs:
               azureSubscription: stokplus-azure
-              appName: stokplus-api
+              appName: $(API_APP)
               containers: $(acrLoginServer)/stokplus/api:$(Build.BuildNumber)
               appSettings: >-
                 -WEBSITES_PORT 8080
-                -ConnectionStrings__Default "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False"
+                -ConnectionStrings__Default "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False;Connect Timeout=90"
                 -Jwt__Issuer "$(JWT_ISSUER)"
                 -Jwt__Audience "$(JWT_AUDIENCE)"
                 -Jwt__Key "$(JWT_KEY)"
@@ -171,7 +181,7 @@ stages:
             displayName: Deploy Admin container
             inputs:
               azureSubscription: stokplus-azure
-              appName: stokplus-admin
+              appName: $(ADMIN_APP)
               containers: $(acrLoginServer)/stokplus/admin:$(Build.BuildNumber)
 
           - script: |
