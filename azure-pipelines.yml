@@ -4,7 +4,7 @@
 #   - Resource group with: Azure SQL (StokPlus db), Azure Container Registry,
 #     one Linux App Service plan hosting two container web apps (API + admin).
 #     Both web apps need pull access to the registry (managed identity, or ACR admin credentials).
-#   - A running agent in the "Default" pool (deploy/agent), unless selfHosted=false.
+#   - A running agent in the "Default" pool (deploy/agent).
 #   - Service connections: stokplus-acr (Docker registry), stokplus-azure (Azure RM).
 #   - Variable group "stokplus-azure" (deploy/azure/provision.ps1 creates the resources and prints the values):
 #       ACR_NAME, API_APP, ADMIN_APP,
@@ -18,17 +18,9 @@ trigger:
     include:
       - main
 
-parameters:
-  # Self-hosted Linux agent (deploy/agent) or a Microsoft-hosted ubuntu-latest agent.
-  - name: selfHosted
-    type: boolean
-    default: true
-
+# Self-hosted Linux agent (deploy/agent). For Microsoft-hosted agents use `vmImage: ubuntu-latest`.
 pool:
-  ${{ if parameters.selfHosted }}:
-    name: Default
-  ${{ else }}:
-    vmImage: ubuntu-latest
+  name: Default
 
 variables:
   - group: stokplus-azure
