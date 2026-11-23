@@ -20,6 +20,9 @@ export interface SalesReport {
 
 const tokenKey = 'stokplus.token'
 
+// Empty in dev (Vite proxies /api); set at build time when the API lives on another origin.
+const apiBase = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '')
+
 export function getToken(): string | null {
   return localStorage.getItem(tokenKey)
 }
@@ -41,7 +44,7 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${apiBase}/api${path}`, {
     method: opts.method ?? 'GET',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

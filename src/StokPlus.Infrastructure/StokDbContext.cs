@@ -81,8 +81,10 @@ public class StokDbContext : AppDbContext
 
         mb.Entity<Order>(e =>
         {
-            // Performance index for the sales report date-range scan.
-            e.HasIndex(x => new { x.Status, x.OrderDate });
+            // Sales report: date-range seek, covered (no key lookups for Status / TotalAmount).
+            // Status is an include, not a key: the report filters with Status != Cancelled.
+            e.HasIndex(x => x.OrderDate).HasDatabaseName("IX_Orders_OrderDate_Included")
+                .IncludeProperties(x => new { x.Status, x.TotalAmount });
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.TotalAmount).HasPrecision(18, 4);
             e.Property(x => x.RowVersion).IsRowVersion();
@@ -93,7 +95,8 @@ public class StokDbContext : AppDbContext
         {
             // Covering index so the report aggregate never touches the heap.
             e.HasIndex(x => x.OrderId).HasDatabaseName("IX_OrderItems_OrderId_Included")
-                .IsClustered(false);
+                .IsClustered(false)
+                .IncludeProperties(x => new { x.ProductId, x.Quantity, x.UnitPrice });
             e.Property(x => x.Quantity).IsRequired();
             e.Property(x => x.UnitPrice).HasPrecision(18, 4);
             e.HasOne(i => i.Order).WithMany(o => o.Items).HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);

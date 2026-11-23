@@ -158,4 +158,32 @@ public class AuthTests : IClassFixture<ApiFactory>
         resp.StatusCode.Should().NotBe(HttpStatusCode.Forbidden);
         resp.StatusCode.Should().NotBe(HttpStatusCode.Unauthorized);
     }
+
+    [Theory]
+    [InlineData("Staff")]
+    [InlineData("Manager")]
+    public async Task NonAdmin_RegisteringUser_Returns403(string role)
+    {
+        var username = $"{role.ToLowerInvariant()}-registrar";
+        await _factory.SeedUserAsync(username, role);
+        var login = await LoginAsync(_factory, username);
+        var client = _factory.CreateAuthedClient(login.AccessToken);
+
+        var resp = await client.PostAsJsonAsync("/api/auth/register",
+            new { username = $"escalated-{role}", password = "Passw0rd!", fullName = "X", role = "Admin" });
+        resp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Admin_RegisteringUser_CreatesUserWithRequestedRole()
+    {
+        await _factory.SeedUserAsync("admin", "Admin");
+        var login = await LoginAsync(_factory, "admin");
+        var client = _factory.CreateAuthedClient(login.AccessToken);
+
+        var resp = await client.PostAsJsonAsync("/api/auth/register",
+            new { username = "new-manager", password = "Passw0rd!", fullName = "New Manager", role = "Manager" });
+        resp.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await resp.Content.ReadFromJsonAsync<UserDto>())!.Role.Should().Be("Manager");
+    }
 }

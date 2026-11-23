@@ -3,25 +3,31 @@
 # Prerequisites (Azure side):
 #   - Resource group with: Azure SQL (StokPlus db), Azure Container Registry (stokplus-acr),
 #     App Service (Linux) "stokplus-api" (container) and "stokplus-admin" (container),
-#     Key Vault holding secrets.
+#     Key Vault holding secrets. Both App Services need AcrPull on the registry
+#     (managed identity, or ACR admin credentials).
 #   - Service connections: stokplus-acr (Docker registry), stokplus-azure (Azure RM).
 #   - Variable group "stokplus-azure" (sourced from Key Vault) exposing:
 #       AZURE_SQL_SERVER, AZURE_SQL_PASSWORD,
-#       JWT_ISSUER, JWT_AUDIENCE, JWT_SECRET,
-#       ACCESS_LIFETIME_MINUTES, REFRESH_LIFETIME_DAYS
-#   - App settings on stokplus-api point at the ACR image and Azure SQL.
+#       JWT_ISSUER, JWT_AUDIENCE, JWT_KEY, ACCESS_TOKEN_MINUTES
 
-name: $(Build.BuildNumber)
+name: $(Date:yyyyMMdd)$(Rev:.r)
 
 trigger:
   branches:
-    - main
+    include:
+      - main
 
 pool:
   vmImage: ubuntu-latest
 
 variables:
   - group: stokplus-azure
+  - name: acrLoginServer
+    value: stokplus-acr.azurecr.io
+  - name: apiUrl
+    value: https://stokplus-api.azurewebsites.net
+  - name: adminUrl
+    value: https://stokplus-admin.azurewebsites.net
 
 stages:
   - stage: Build
@@ -30,10 +36,18 @@ stages:
       - job: Test
         displayName: Build + test (coverage gate 80%)
         steps:
+          # The projects target net8.0 (runtime needed by the tests); StokPlus.slnx needs SDK 9.0.200+.
           - task: UseDotNet@2
+            displayName: .NET 8 SDK (net8.0 runtime)
             inputs:
-              package: sdk
+              packageType: sdk
               version: 8.0.x
+
+          - task: UseDotNet@2
+            displayName: .NET 10 SDK (reads .slnx)
+            inputs:
+              packageType: sdk
+              version: 10.0.x
 
           - script: dotnet restore StokPlus.slnx
             displayName: Restore
@@ -43,29 +57,32 @@ stages:
 
           - script: |
               dotnet test tests/StokPlus.UnitTests/StokPlus.UnitTests.csproj --no-build -c Release --nologo \
-                -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum \
+                -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura \
+                -p:Threshold=80 -p:ThresholdType=minimum \
                 -p:ExcludeByFile="**/Migrations/**"
             displayName: Unit tests + coverage gate
 
           - script: |
               dotnet test tests/StokPlus.IntegrationTests/StokPlus.IntegrationTests.csproj --no-build -c Release --nologo \
-                -p:CollectCoverage=true -p:Threshold=80 -p:ThresholdType=minimum \
+                -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura \
+                -p:Threshold=80 -p:ThresholdType=minimum \
                 -p:ExcludeByFile="**/Migrations/**"
             displayName: Integration tests + coverage gate
 
-          - task: PublishCoberturaCoverage@2
+          - task: PublishCodeCoverageResults@2
+            displayName: Publish coverage
             inputs:
-              summaryFileLocations: |-
-                $(System.DefaultWorkingDirectory)/tests/StokPlus.UnitTests/coverage.cobertura.xml
-                $(System.DefaultWorkingDirectory)/tests/StokPlus.IntegrationTests/coverage.cobertura.xml
-              failIfCoverageIsLower: 80
+              summaryFileLocation: $(System.DefaultWorkingDirectory)/tests/**/coverage.cobertura.xml
+              failIfCoverageEmpty: true
 
       - job: Images
         displayName: Build + push Docker images
         dependsOn: Test
         steps:
           - task: Docker@2
+            displayName: Build API image
             inputs:
+              command: build
               containerRegistry: stokplus-acr
               repository: stokplus/api
               Dockerfile: deploy/Dockerfile.api
@@ -73,9 +90,9 @@ stages:
               tags: |
                 $(Build.BuildNumber)
                 latest
-            displayName: Build API image
 
           - task: Docker@2
+            displayName: Push API image
             inputs:
               command: push
               containerRegistry: stokplus-acr
@@ -83,20 +100,22 @@ stages:
               tags: |
                 $(Build.BuildNumber)
                 latest
-            displayName: Push API image
 
           - task: Docker@2
+            displayName: Build Admin image
             inputs:
+              command: build
               containerRegistry: stokplus-acr
               repository: stokplus/admin
               Dockerfile: deploy/Dockerfile.admin
               buildContext: $(System.DefaultWorkingDirectory)
+              arguments: --build-arg VITE_API_URL=$(apiUrl)
               tags: |
                 $(Build.BuildNumber)
                 latest
-            displayName: Build Admin image
 
           - task: Docker@2
+            displayName: Push Admin image
             inputs:
               command: push
               containerRegistry: stokplus-acr
@@ -104,7 +123,6 @@ stages:
               tags: |
                 $(Build.BuildNumber)
                 latest
-            displayName: Push Admin image
 
       - job: Migrate
         displayName: Apply EF Core migrations to Azure SQL
@@ -112,13 +130,11 @@ stages:
         steps:
           - task: UseDotNet@2
             inputs:
-              package: sdk
+              packageType: sdk
               version: 8.0.x
 
-          - task: UseDotNet@2
-            inputs:
-              package: dotnet-ef
-              version: 8.0.11
+          - script: dotnet tool install --global dotnet-ef --version 8.0.11
+            displayName: Install dotnet-ef
 
           - script: |
               dotnet ef database update \
@@ -134,40 +150,31 @@ stages:
       - job: Deploy
         displayName: Deploy containers + smoke test
         steps:
-          - task: AzureWebAppDeployment@v1
-            inputs:
-              deployTarget: app
-              AzureSubscription: stokplus-azure
-              WebAppName: stokplus-api
-              WebAppType: container
-              Package: stokplus-acr.azurecr.io/stokplus/api:$(Build.BuildNumber)
-            displayName: Deploy API container
+          - checkout: none
 
-          - task: AzureAppServiceManage@0
+          - task: AzureWebAppContainer@1
+            displayName: Deploy API container
             inputs:
               azureSubscription: stokplus-azure
-              WebAppName: stokplus-api
-              action: update
+              appName: stokplus-api
+              containers: $(acrLoginServer)/stokplus/api:$(Build.BuildNumber)
               appSettings: >-
-                {
-                  "ConnectionStrings__Default": "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False",
-                  "Jwt__Issuer": "$(JWT_ISSUER)",
-                  "Jwt__Audience": "$(JWT_AUDIENCE)",
-                  "Jwt__Secret": "$(JWT_SECRET)",
-                  "Jwt__AccessLifetimeMinutes": "$(ACCESS_LIFETIME_MINUTES)",
-                  "Jwt__RefreshLifetimeDays": "$(REFRESH_LIFETIME_DAYS)"
-                }
-            displayName: Update API app settings
+                -WEBSITES_PORT 8080
+                -ConnectionStrings__Default "Server=tcp:$(AZURE_SQL_SERVER).database.windows.net,1433;Database=StokPlus;User Id=stokplus;Password=$(AZURE_SQL_PASSWORD);Encrypt=True;TrustServerCertificate=False"
+                -Jwt__Issuer "$(JWT_ISSUER)"
+                -Jwt__Audience "$(JWT_AUDIENCE)"
+                -Jwt__Key "$(JWT_KEY)"
+                -Jwt__AccessTokenMinutes "$(ACCESS_TOKEN_MINUTES)"
+                -Cors__Origins__0 "$(adminUrl)"
 
-          - task: AzureWebAppDeployment@v1
-            inputs:
-              deployTarget: app
-              AzureSubscription: stokplus-azure
-              WebAppName: stokplus-admin
-              WebAppType: container
-              Package: stokplus-acr.azurecr.io/stokplus/admin:$(Build.BuildNumber)
+          - task: AzureWebAppContainer@1
             displayName: Deploy Admin container
+            inputs:
+              azureSubscription: stokplus-azure
+              appName: stokplus-admin
+              containers: $(acrLoginServer)/stokplus/admin:$(Build.BuildNumber)
 
           - script: |
-              curl -fsS --retry 15 --retry-delay 10 https://stokplus-api.azurewebsites.net/health
-            displayName: Smoke test /health
+              curl -fsS --retry 15 --retry-delay 10 --retry-all-errors $(apiUrl)/health
+              curl -fsS --retry 15 --retry-delay 10 --retry-all-errors -o /dev/null $(adminUrl)/
+            displayName: Smoke test /health + admin

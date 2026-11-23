@@ -6,7 +6,7 @@ using StokPlus.Infrastructure;
 
 // Usage: dotnet run --project tools/StokPlus.SeedTool -- [connectionString] [orderCount]
 var conn = args.Length > 0 ? args[0]
-    : "Server=localhost,14330;Database=StokPlus;User Id=sa;Password=StokPlus!2026;TrustServerCertificate=True";
+    : "Server=localhost,14330;Database=StokPlus;User Id=sa;Password=StokPlusPass123!;TrustServerCertificate=True";
 var orderCount = args.Length > 1 ? int.Parse(args[1]) : 120_000; // ~10 items/order -> ~1.2M items
 
 var options = new DbContextOptionsBuilder<StokDbContext>()
@@ -25,34 +25,57 @@ if (await db.Orders.CountAsync() > 0)
 Console.WriteLine("Seeding reference data...");
 var rng = new Random(2026);
 
+// Category names are unique and the API's DbSeeder may already have created some of them.
+var existingCategories = await db.Categories.ToDictionaryAsync(c => c.Name);
 var categories = new List<Category>();
 foreach (var name in new[] { "Beverages", "Dairy", "Grocery", "Electronics", "Stationery" })
-    categories.Add(new Category { Name = name });
-db.Categories.AddRange(categories);
+{
+    if (!existingCategories.TryGetValue(name, out var category))
+    {
+        category = new Category { Name = name };
+        db.Categories.Add(category);
+    }
+    categories.Add(category);
+}
 await db.SaveChangesAsync();
 
+// Reuse reference rows from an earlier interrupted run (SKUs are unique).
+var existingProducts = await db.Products.Where(p => p.Sku.StartsWith("SKU-")).ToDictionaryAsync(p => p.Sku);
 var products = new List<Product>();
 for (var i = 1; i <= 50; i++)
 {
-    products.Add(new Product
+    var sku = $"SKU-{i:D5}";
+    if (!existingProducts.TryGetValue(sku, out var product))
     {
-        Name = $"Product {i}",
-        Sku = $"SKU-{i:D5}",
-        UnitPrice = Math.Round((decimal)(rng.NextDouble() * 49 + 1), 2),
-        CategoryId = categories[rng.Next(categories.Count)].Id,
-        IsActive = true,
-    });
+        product = new Product
+        {
+            Name = $"Product {i}",
+            Sku = sku,
+            UnitPrice = Math.Round((decimal)(rng.NextDouble() * 49 + 1), 2),
+            CategoryId = categories[rng.Next(categories.Count)].Id,
+            IsActive = true,
+        };
+        db.Products.Add(product);
+    }
+    products.Add(product);
 }
-db.Products.AddRange(products);
 await db.SaveChangesAsync();
 
+var existingWarehouses = await db.Warehouses.Where(w => w.Name.StartsWith("WH-")).ToDictionaryAsync(w => w.Name);
 var warehouses = new List<Warehouse>();
 for (var i = 1; i <= 3; i++)
-    warehouses.Add(new Warehouse { Name = $"WH-{i}" });
-db.Warehouses.AddRange(warehouses);
+{
+    if (!existingWarehouses.TryGetValue($"WH-{i}", out var warehouse))
+    {
+        warehouse = new Warehouse { Name = $"WH-{i}" };
+        db.Warehouses.Add(warehouse);
+    }
+    warehouses.Add(warehouse);
+}
 await db.SaveChangesAsync();
 
-var customerNames = new Faker<Person>().Generate(200).Select(p => $"{p.FirstName} {p.LastName}").ToList();
+var faker = new Faker();
+var customerNames = Enumerable.Range(0, 200).Select(_ => faker.Name.FullName()).ToList();
 var customers = new List<Customer>();
 for (var i = 1; i <= 200; i++)
     customers.Add(new Customer { Name = customerNames[rng.Next(customerNames.Count)], Email = $"customer{i}@example.com" });
@@ -118,6 +141,7 @@ while (done < orderCount)
     db.UpdateRange(orders);
     db.OrderItems.AddRange(items);
     await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
     done += chunk;
     Console.WriteLine($"  {done}/{orderCount} orders");
 }

@@ -1,5 +1,7 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using StokPlus.Api.Authorization;
 using StokPlus.Application.Abstractions;
 using StokPlus.Domain.Enums;
 
@@ -10,6 +12,7 @@ public record UpdateUserRoleCommand(string Role);
 
 [ApiController]
 [Route("api/users")]
+[Authorize(Policy = Policies.AdminOnly)]
 public class UsersController : ControllerBase
 {
     private readonly AppDbContext _db;

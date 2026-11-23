@@ -1,6 +1,8 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using StokPlus.Api.Authorization;
 using StokPlus.Application.Catalog;
 
 namespace StokPlus.Api.Controllers;
@@ -32,6 +34,7 @@ public class CustomersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = Policies.ManagerOrAbove)]
     public async Task<ActionResult<CustomerDto>> Create([FromBody] CreateCustomerCommand cmd)
     {
         var c = new StokPlus.Domain.Entities.Customer

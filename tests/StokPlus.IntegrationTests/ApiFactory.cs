@@ -25,6 +25,8 @@ public class ApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Startup migration targets the SQL Server context; tests seed the InMemory one themselves.
+        builder.UseSetting("Database:MigrateOnStartup", "false");
         builder.ConfigureServices(services =>
         {
             // Last registration wins: AppDbContext now resolves to the InMemory context.

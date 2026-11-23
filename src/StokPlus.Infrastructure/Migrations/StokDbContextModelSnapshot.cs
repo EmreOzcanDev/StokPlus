@@ -115,7 +115,10 @@ namespace StokPlus.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId");
 
-                    b.HasIndex("Status", "OrderDate");
+                    b.HasIndex("OrderDate")
+                        .HasDatabaseName("IX_Orders_OrderDate_Included");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OrderDate"), new[] { "Status", "TotalAmount" });
 
                     b.ToTable("Orders");
                 });
@@ -147,6 +150,7 @@ namespace StokPlus.Infrastructure.Migrations
                         .HasDatabaseName("IX_OrderItems_OrderId_Included");
 
                     SqlServerIndexBuilderExtensions.IsClustered(b.HasIndex("OrderId"), false);
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("OrderId"), new[] { "ProductId", "Quantity", "UnitPrice" });
 
                     b.HasIndex("ProductId");
 

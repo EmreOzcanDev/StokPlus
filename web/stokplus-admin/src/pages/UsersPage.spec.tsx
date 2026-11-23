@@ -6,7 +6,7 @@ import UsersPage from './UsersPage'
 const mockUser = { id: 1, username: 'tester', fullName: 'Tester', role: 'Staff' }
 vi.mock(import('../auth'), async (importOriginal) => {
   const actual = await importOriginal()
-  return { ...actual, useAuth: () => ({ user: mockUser }) }
+  return { ...actual, useAuth: () => ({ user: mockUser, loading: false, login: async () => {}, logout: () => {} }) }
 })
 
 function renderPage() {

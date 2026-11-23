@@ -1,13 +1,16 @@
 # StokPlus Admin (React SPA) — multi-stage build (nginx static hosting)
 # Build context: repository root
-#   docker build -f deploy/Dockerfile.admin -t stokplus/admin .
-FROM node:20 AS build
+#   docker build -f deploy/Dockerfile.admin --build-arg VITE_API_URL=https://stokplus-api.azurewebsites.net -t stokplus/admin .
+FROM node:24 AS build
 WORKDIR /app
 COPY web/stokplus-admin/package.json web/stokplus-admin/package-lock.json ./
 RUN npm ci
 COPY web/stokplus-admin/ .
+ARG VITE_API_URL=""
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 FROM nginx:alpine AS runtime
+COPY deploy/nginx.admin.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

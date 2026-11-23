@@ -1,14 +1,18 @@
+using System.Security.Claims;
 using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using StokPlus.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using StokPlus.Api.Authorization;
 using StokPlus.Application;
 using StokPlus.Application.Auth;
 using StokPlus.Domain.Entities;
+using StokPlus.Domain.Enums;
 using StokPlus.Infrastructure;
 using StokPlus.Infrastructure.Security;
 
@@ -33,7 +37,35 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async ctx =>
+            {
+                ctx.HandleResponse();
+                ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await ctx.Response.WriteAsJsonAsync(new { type = "https://httpstatuses.io/401", title = "Authentication required", status = 401 });
+            },
+            OnForbidden = ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                var role = ctx.HttpContext.User.FindFirst(ClaimTypes.Role)?.Value ?? "none";
+                return ctx.Response.WriteAsJsonAsync(new { type = "https://httpstatuses.io/403", title = $"Role '{role}' is not allowed here", status = 403 });
+            }
+        };
     });
+
+builder.Services.AddAuthorization(options =>
+{
+    // Secure by default: every endpoint needs a valid JWT unless it opts out with [AllowAnonymous].
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    options.AddPolicy(Policies.ManagerOrAbove, p => p.RequireRole(nameof(UserRole.Manager), nameof(UserRole.Admin)));
+    options.AddPolicy(Policies.AdminOnly, p => p.RequireRole(nameof(UserRole.Admin)));
+});
+
+// The admin SPA is served from its own origin (e.g. stokplus-admin.azurewebsites.net).
+var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? Array.Empty<string>();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod()));
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -82,52 +114,9 @@ app.UseExceptionHandler(err =>
 
 app.UseSwagger();
 app.UseSwaggerUI(options => options.SwaggerEndpoint("/swagger/v1/swagger.json", "StokPlus API v1"));
+app.UseCors();
 app.UseAuthentication();
-
-// --- Role-based authorization (the [Authorize] attribute is unavailable in this SDK's reference pack) ---
-app.Use(async (ctx, next) =>
-{
-    var path = ctx.Request.Path.Value ?? string.Empty;
-    var isApi = path.StartsWith("/api", StringComparison.OrdinalIgnoreCase);
-    // Refresh must be public: clients arrive with an EXPIRED access token, so requiring a
-    // valid JWT here would make the refresh flow unusable. The handler validates the token.
-    var isPublic = path.StartsWith("/api/auth/login", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/api/auth/refresh", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
-
-    if (isApi && !isPublic)
-    {
-        if (ctx.User.Identity?.IsAuthenticated != true)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await ctx.Response.WriteAsJsonAsync(new { type = "https://httpstatuses.io/401", title = "Authentication required", status = 401 });
-            return;
-        }
-
-        var role = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
-        int rank = role switch { "Admin" => 3, "Manager" => 2, _ => 1 };
-
-        // Manager+ areas: catalog writes, stock, customers writes, reports.
-        bool isWrite = ctx.Request.Method is "POST" or "PUT" or "PATCH" or "DELETE";
-        // CatalogController is routed at /api/{categories,suppliers,warehouses,products}.
-        bool isCatalog = path.StartsWith("/api/categories", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/suppliers", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/warehouses", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/api/products", StringComparison.OrdinalIgnoreCase);
-        int required = path.StartsWith("/api/users", StringComparison.OrdinalIgnoreCase) ? 3
-            : path.StartsWith("/api/reports", StringComparison.OrdinalIgnoreCase) ? 2
-            : (isCatalog || path.StartsWith("/api/stock", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/customers", StringComparison.OrdinalIgnoreCase)) && isWrite ? 2
-            : 1;
-
-        if (rank < required)
-        {
-            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await ctx.Response.WriteAsJsonAsync(new { type = "https://httpstatuses.io/403", title = $"Role '{role ?? "none"}' is not allowed here", status = 403 });
-            return;
-        }
-    }
-    await next(ctx);
-});
+app.UseAuthorization();
 
 app.MapControllers();
 
@@ -138,23 +127,24 @@ app.MapGet("/health", async (StokDbContext db) =>
     try { await db.Database.ExecuteSqlRawAsync("SELECT 1"); } catch { dbStatus = "down"; }
     var payload = new { status = dbStatus == "up" ? "healthy" : "degraded", db = dbStatus, timestamp = DateTime.UtcNow };
     return dbStatus == "up" ? Results.Ok(payload) : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
-});
+}).AllowAnonymous();
 
 // --- Migrate + seed at startup (best-effort; the API must boot without a DB) ---
-try
+// Migrate() rather than a CanConnect() gate: CanConnect() is false until the database exists.
+if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<StokDbContext>();
-    var passwords = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
-    if (db.Database.CanConnect())
+    try
     {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<StokDbContext>();
+        var passwords = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         db.Database.Migrate();
         await DbSeeder.SeedAsync(db, passwords, CancellationToken.None);
     }
-}
-catch (Exception ex)
-{
-    app.Logger.LogWarning(ex, "Startup migration/seed skipped (database unreachable).");
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Startup migration/seed skipped (database unreachable).");
+    }
 }
 
 app.Run();

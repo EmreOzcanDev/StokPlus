@@ -1,5 +1,7 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StokPlus.Api.Authorization;
 using StokPlus.Application.Stock;
 
 namespace StokPlus.Api.Controllers;
@@ -20,10 +22,12 @@ public class StockController : ControllerBase
         Ok(await _mediator.Send(new GetStockMovementsQuery(productId, page, pageSize)));
 
     [HttpPost("adjust")]
+    [Authorize(Policy = Policies.ManagerOrAbove)]
     public async Task<ActionResult<StockItemDto>> Adjust([FromBody] AdjustStockCommand cmd) =>
         await _mediator.Send(cmd with { UserId = User.Identity?.Name });
 
     [HttpPost("transfer")]
+    [Authorize(Policy = Policies.ManagerOrAbove)]
     public async Task<ActionResult<IReadOnlyList<StockItemDto>>> Transfer([FromBody] TransferStockCommand cmd) =>
         Ok(await _mediator.Send(cmd with { UserId = User.Identity?.Name }));
 }

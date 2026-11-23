@@ -12,7 +12,7 @@ flowchart LR
 
     subgraph "StokPlus API (ASP.NET Core 8)"
         CTRL[Controllers<br/>/api/auth · /api/products · /api/stock<br/>/api/orders · /api/customers · /api/reports · /api/users]
-        AUTH[JWT auth + role-rank policy<br/>Admin &gt; Manager &gt; Staff]
+        AUTH[JWT bearer + authorization policies<br/>Admin &gt; Manager &gt; Staff]
         CTRL --- AUTH
     end
 
@@ -46,7 +46,7 @@ src/
   StokPlus.Domain/          entities, enums, domain rules (no dependencies)
   StokPlus.Application/     MediatR handlers + FluentValidation, per bounded context
   StokPlus.Infrastructure/  EF Core (StokDbContext), migrations, JWT, DbSeeder, AddInfrastructure
-  StokPlus.Api/             controllers, Program.cs (auth pipeline, role-rank policy, ProblemDetails, Swagger)
+  StokPlus.Api/             controllers ([Authorize] policies), Program.cs (JWT, fallback policy, ProblemDetails, Swagger)
 web/stokplus-admin/         React 19 + TS (Vite) admin panel
 tests/
   StokPlus.UnitTests/       unit tests (domain, application, infrastructure)
@@ -72,7 +72,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 # 2. API (applies migrations + seeds admin/manager/staff users, catalog, warehouses)
 cd src/StokPlus.Api
-dotnet run          # https://localhost:5137, Swagger at /swagger
+dotnet run          # http://localhost:5000, Swagger at /swagger
 
 # 3. Admin panel
 cd web/stokplus-admin
@@ -98,12 +98,12 @@ Seeded by `DbSeeder` on startup:
 
 | Area | Endpoints | Notes |
 |------|-----------|-------|
-| Auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me` | JWT access + rotating refresh tokens |
+| Auth | `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`, `POST /api/auth/register` | JWT access + rotating refresh tokens; register: Admin only |
 | Catalog | `GET/POST /api/categories`, `/api/suppliers`, `/api/warehouses`, `/api/products` | writes: Manager+ |
 | Stock | `GET /api/stock`, `POST /api/stock/adjust`, `POST /api/stock/transfer`, `GET /api/stock/movements` | 409 insufficient stock, 422 same-warehouse |
 | Orders | `POST /api/orders`, `GET /api/orders`, `POST /api/orders/{id}/reserve|ship|complete|cancel` | pending → reserved → shipped → completed; row-version 409 |
 | Customers | `GET/POST /api/customers` | writes: Manager+ |
-| Reports | `GET /api/reports/sales?startDate=&endDate=` (baseline), `GET /api/reports/sales/optimized?...` | optimized: server-side GroupBy/Sum + indexes |
+| Reports | `GET /api/reports/sales?from=&to=` (baseline), `GET /api/reports/sales/optimized?from=&to=` | optimized: server-side GroupBy/Sum + covering indexes |
 | Users | `GET /api/users`, `PATCH /api/users/{id}/role` | Admin only |
 
 Errors use RFC 7807 `ProblemDetails` with FluentValidation messages. `GET /health` for liveness.
@@ -111,11 +111,11 @@ Errors use RFC 7807 `ProblemDetails` with FluentValidation messages. `GET /healt
 ## Testing
 
 ```bash
-dotnet test StokPlus.slnx                                  # 129 tests: 83 unit + 46 integration
+dotnet test StokPlus.slnx                                  # 132 tests: 83 unit + 49 integration
 dotnet test tests/StokPlus.UnitTests -p:CollectCoverage=true \
   -p:Threshold=80 -p:ThresholdType=minimum -p:ExcludeByFile="**/Migrations/**"
 node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml \
-  --exclude=Migrations --check=80                            # merged: 95.1% (1075/1130 lines)
+  --exclude=Migrations --check=80                            # merged: 95.2%
 ```
 
 Details: [docs/testing.md](docs/testing.md). Integration tests run against EF InMemory (Docker-free); the CI coverage gate excludes generated EF migration files.
@@ -123,7 +123,8 @@ Details: [docs/testing.md](docs/testing.md). Integration tests run against EF In
 ## Performance
 
 [docs/performance.md](docs/performance.md) documents the baseline vs optimized sales report:
-server-side `GroupBy`/`Sum` + `AsNoTracking` + indexes `Orders(Status, OrderDate)` and `IX_OrderItems_OrderId_Included`. Measure with `k6/sales-report.js` after seeding ~1.2M order items with `tools/StokPlus.SeedTool` (requires a live MSSQL).
+server-side `GroupBy`/`Sum` + `AsNoTracking` projections + covering indexes `Orders(OrderDate) INCLUDE (Status, TotalAmount)` and `OrderItems(OrderId) INCLUDE (ProductId, Quantity, UnitPrice)`.
+Measured with `k6/sales-report.js` (5 VUs) on ~1.2M order items seeded by `tools/StokPlus.SeedTool`: **p95 2.21 s → 111 ms**.
 
 ## CI/CD
 

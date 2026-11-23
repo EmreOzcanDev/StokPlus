@@ -1,7 +1,5 @@
 # StokPlus local development environment
-# Usage: docker compose up -d
-# Note: Docker is unavailable in the current dev environment; this file is the
-# reference definition used by CI/CD and developer machines with Docker.
+# Usage: docker compose -f deploy/docker-compose.yml up -d
 services:
   sql:
     image: mcr.microsoft.com/mssql/server:2022-latest

@@ -42,11 +42,12 @@ public class SalesReportHandler : IRequestHandler<SalesReportQuery, SalesReportD
 public record OptimizedSalesReportQuery(DateTime From, DateTime To) : IRequest<SalesReportDto>;
 
 /// <summary>
-/// Optimized implementation: single server-side aggregate query.
-///  - AsNoTracking + Select projection (no entity materialization)
-///  - server-side GroupBy on product name
-///  - SUM/COUNT pushed to MSSQL
-///  - relies on index Orders(Status, OrderDate) and OrderItems(OrderId) INCLUDE(ProductId, Quantity, UnitPrice)
+/// Optimized implementation: the aggregation runs in SQL Server.
+///  - AsNoTracking + Select projections (no entity materialization)
+///  - GroupBy(ProductId) with SUM pushed to MSSQL: one row per product comes back
+///    instead of every order line in the window
+///  - covered by indexes Orders(OrderDate) INCLUDE(Status, TotalAmount) and
+///    OrderItems(OrderId) INCLUDE(ProductId, Quantity, UnitPrice)
 /// </summary>
 public class OptimizedSalesReportHandler : IRequestHandler<OptimizedSalesReportQuery, SalesReportDto>
 {
@@ -63,17 +64,22 @@ public class OptimizedSalesReportHandler : IRequestHandler<OptimizedSalesReportQ
             .Select(g => new { TotalRevenue = g.Sum(o => o.TotalAmount), OrderCount = g.Count() })
             .ToListAsync(ct);
 
-        // Narrow projection first, then group in memory: equivalent results on
-        // SQL Server and testable under the InMemory provider (which cannot
-        // translate SelectMany + GroupBy with a projected key).
-        var itemRows = await scope
-            .SelectMany(o => o.Items)
-            .Select(i => new { Name = i.Product!.Name, i.Quantity, i.LineTotal })
+        var perProductId = await _db.OrderItems.AsNoTracking()
+            .Where(i => i.Order!.OrderDate >= request.From && i.Order.OrderDate < request.To && i.Order.Status != OrderStatus.Cancelled)
+            .GroupBy(i => i.ProductId)
+            .Select(g => new { ProductId = g.Key, UnitsSold = g.Sum(i => i.Quantity), Revenue = g.Sum(i => i.UnitPrice * i.Quantity) })
             .ToListAsync(ct);
 
-        var byProduct = itemRows
-            .GroupBy(r => r.Name)
-            .Select(g => new ProductSalesDto(g.Key, g.Sum(x => x.Quantity), g.Sum(x => x.LineTotal)))
+        var productIds = perProductId.Select(r => r.ProductId).ToList();
+        var names = await _db.Products.AsNoTracking()
+            .Where(p => productIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name })
+            .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+
+        // Product names are not unique; merge by name to match the baseline report.
+        var byProduct = perProductId
+            .GroupBy(r => names[r.ProductId])
+            .Select(g => new ProductSalesDto(g.Key, g.Sum(x => x.UnitsSold), g.Sum(x => x.Revenue)))
             .OrderByDescending(p => p.Revenue)
             .ToList();
 

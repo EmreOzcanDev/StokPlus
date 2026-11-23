@@ -5,11 +5,11 @@
 | Project | Kind | Purpose |
 |---|---|---|
 | `tests/StokPlus.UnitTests` | xUnit | Handler/domain/service unit tests. In-memory EF Core (`TestDb.Create()`), NSubstitute for abstractions. 83 tests. |
-| `tests/StokPlus.IntegrationTests` | xUnit + `WebApplicationFactory` | Full HTTP pipeline against the real `Program.cs` (EF InMemory override of `AppDbContext`): auth, catalog, stock, orders, users, reports. 46 tests. |
+| `tests/StokPlus.IntegrationTests` | xUnit + `WebApplicationFactory` | Full HTTP pipeline against the real `Program.cs` (EF InMemory override of `AppDbContext`): auth, catalog, stock, orders, users, reports. 49 tests. |
 
 - Unit tests live under `tests/StokPlus.UnitTests/Application/` (per aggregate) and `tests/StokPlus.UnitTests/Infrastructure/` (DbSeeder, DesignTimeDbContextFactory, DI extensions, PasswordHasher).
 - Integration tests live under `tests/StokPlus.IntegrationTests/<Area>/` (Auth, Catalog, Stock, Orders, Users, Reports) sharing `ApiFactory.cs` (host builder + per-class InMemory database).
-- Total: **129 tests** (83 unit + 46 integration).
+- Total: **132 tests** (83 unit + 49 integration).
 
 ## Running the tests
 
@@ -103,5 +103,6 @@ node tools/per-file-merged-coverage.js tests/coverage/*.cobertura.xml \
 ## Notes
 
 - Integration tests use EF InMemory (Docker/SQL Server unavailable in the dev environment). `TestDbContext : StokDbContext` overrides `AppDbContext` by last-registration-wins.
-- `OptimizedSalesReportHandler` projects order items then groups in memory because the InMemory provider cannot translate the server-side `GroupBy` form (SQL Server translates it fine).
-- Role gate: order/catalog/stock writes require Manager+; integration fixtures seed an `Admin` user.
+- `OptimizedSalesReportHandler` groups `OrderItems` by `ProductId` server-side; that form translates on both SQL Server and the InMemory provider.
+- `ApiFactory` sets `Database:MigrateOnStartup=false` so booting `Program.cs` in tests never migrates or seeds a real SQL Server.
+- Role gate: catalog/stock/customer writes and reports require Manager+, users and register require Admin; orders need any authenticated role; integration fixtures seed an `Admin` user. Policies (`ManagerOrAbove`, `AdminOnly`) live in `src/StokPlus.Api/Authorization/Policies.cs`; a fallback policy requires authentication everywhere else.

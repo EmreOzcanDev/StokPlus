@@ -5,3 +5,5 @@ obj/
 node_modules/
 dist/
 *.log
+coverage.json
+coverage.cobertura.xml

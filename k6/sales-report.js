@@ -36,6 +36,8 @@ export const options = {
     },
     optimized: {
       executor: 'ramping-vus',
+      // Run after the baseline so the two scenarios don't compete for SQL Server.
+      startTime: '55s',
       startVUs: 0,
       stages: [
         { duration: '10s', target: 5 },
