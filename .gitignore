@@ -10,3 +10,8 @@ coverage.cobertura.xml
 tests/coverage/unit/
 tests/coverage/merged/
 tests/coverage/neg/
+.plan-attestation
+task_plan.md
+SPEC.md
+progress.md
+findings.md
